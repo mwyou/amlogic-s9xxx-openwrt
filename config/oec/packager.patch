@@ -45,7 +45,7 @@
 +        {% endif %}' usr/share/ucode/luci/template/themes/argon/header_login.ut
 +
 +    # Honor an explicitly saved all-zero RGB mix as well as nonzero colors.
-+    sed -i '/^[[:space:]]*\[ -n "\$write" \] || return/i\
++    sed -i '/# Check if any color is configured/a\
 +        [ "$sysfs" = "oec:rgb:status" ] && [ -n "$(config_get "$cfg" color_red)" ] && write=1' etc/init.d/led
 
      # Set default IP address
