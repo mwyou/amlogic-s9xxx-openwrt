@@ -44,8 +44,8 @@ def stage_firmware(module_dir, paths, overlay):
                 target.parent.mkdir(parents=True, exist_ok=True)
                 if suffix:
                     tool = "zstd" if suffix == ".zst" else "xz"
-                    with target.open("wb") as output:
-                        subprocess.run([tool, "-dc", asset], stdout=output, check=True)
+                    with asset.open("rb") as compressed, target.open("wb") as output:
+                        subprocess.run([tool, "-dc"], stdin=compressed, stdout=output, check=True)
                 else:
                     shutil.copyfile(asset, target)
     shutil.copyfile("/usr/share/doc/linux-firmware/copyright", overlay / "usr/share/oec/linux-firmware-copyright")
