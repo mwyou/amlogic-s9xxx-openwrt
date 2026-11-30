@@ -1,0 +1,11 @@
+#!/bin/sh
+# Android RNDIS/NCM interfaces can appear as usb0 or eth1 depending on the phone.
+[ "$ACTION" = add ] && [ -n "$INTERFACE" ] || exit 0
+case "$(readlink -f "/sys/class/net/$INTERFACE/device/driver")" in
+	*/rndis_host|*/cdc_ncm|*/cdc_ether) ;;
+	*) exit 0 ;;
+esac
+[ "$(uci -q get network.wan.oec_usb_auto)" = 1 ] || exit 0
+[ "$(uci -q get network.wan.device)" != "$INTERFACE" ] || exit 0
+uci set network.wan.device="$INTERFACE" && uci commit network || exit 1
+ubus call network reload >/dev/null 2>&1 || true

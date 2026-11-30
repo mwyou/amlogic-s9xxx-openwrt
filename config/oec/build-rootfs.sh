@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root=$PWD
+profile="$root/config/oec"
+builder="$root/oec-imagebuilder"
+mkdir -p "$builder" "$root/openwrt-armsr"
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+
+fetch() {
+    local url=$1 destination=$2 digest=$3
+    curl --fail --show-error --silent --location --retry 4 --retry-all-errors "$url" -o "$destination"
+    printf '%s  %s\n' "$digest" "$destination" | sha256sum --check --status
+}
+
+version=25.12.2
+ib="immortalwrt-imagebuilder-$version-armsr-armv8.Linux-x86_64.tar.zst"
+fetch "https://downloads.immortalwrt.org/releases/$version/targets/armsr/armv8/$ib" "$scratch/$ib" \
+    a8c1ffda15e7d79854ff4afd711da3e7224e84945c79f03d80fc6cf48727cb9c
+tar --zstd -xf "$scratch/$ib" -C "$builder" --strip-components=1
+mkdir -p "$builder/packages" "$builder/files/etc/openclash/core"
+
+# The two out-of-feed LuCI apps follow the same maintainers as mwyou/OpenWRT-CI.
+easy=https://github.com/EasyTier/luci-app-easytier/releases/download/v2.6.4
+fetch "$easy/EasyTier-v2.6.4-aarch64_generic-SNAPSHOT.zip" "$scratch/easytier.zip" \
+    8d9c037a515946f03e50a4ab8649613285f413200c15820fe00907aeaf882152
+unzip -jq "$scratch/easytier.zip" 'easytier-2*.apk' 'luci-app-easytier-*.apk' \
+    'luci-i18n-easytier-zh-cn-*.apk' -d "$builder/packages"
+
+wol=https://github.com/VIKINGYFY/packages/releases/download/apk-packages-arm64
+fetch "$wol/luci-app-wolultra-20261016-r1.apk" "$builder/packages/luci-app-wolultra-20261016-r1.apk" \
+    134e7515355482305092ca725355129fbe7cb221d9f6e9b3bc35b7d70d09ce1d
+fetch "$wol/luci-i18n-wolultra-zh-cn-20261016-r1.apk" "$builder/packages/luci-i18n-wolultra-zh-cn-20261016-r1.apk" \
+    dbeafcb2a6cc954af349e44e9e806fd778e865d6507fbfb45cf09cb068e52051
+
+box=https://github.com/ophub/luci-app-amlogic/releases/download/26.11.2801-js
+fetch "$box/luci-app-amlogic-26.11.2801-r2.apk" "$builder/packages/luci-app-amlogic-26.11.2801-r2.apk" \
+    aa1fd0f08fef5ae6dda8419f54f5e2c915beb2399e0e909894560dbd4d7af8d7
+fetch "$box/luci-i18n-amlogic-zh-cn-0.apk" "$builder/packages/luci-i18n-amlogic-zh-cn-0.apk" \
+    868b3e586786c57a8f88781edb1f113412284a45870f2b0b81952408899165f8
+
+fetch https://github.com/MetaCubeX/mihomo/releases/download/v1.19.34/mihomo-linux-arm64-v1.19.34.gz \
+    "$scratch/mihomo.gz" daaf78a6240a282cdfd75bcbf98fe321f6bd52765cc29e79f344191198f0b50f
+gzip -dc "$scratch/mihomo.gz" > "$builder/files/etc/openclash/core/clash_meta"
+chmod 0755 "$builder/files/etc/openclash/core/clash_meta"
+
+cd "$builder"
+sed -i -E '/^CONFIG_TARGET_ROOTFS_(CPIOGZ|EXT4FS|SQUASHFS)=y$/s/^([^=]+)=y$/# \1 is not set/' .config
+sed -i '/CONFIG_TARGET_ROOTFS_TARGZ/d' .config
+printf '%s\n' CONFIG_TARGET_ROOTFS_TARGZ=y >> .config
+package_list=$(awk 'NF && $1 !~ /^#/ { print $1 }' "$profile/packages.txt" | paste -sd ' ' -)
+make image PROFILE=generic PACKAGES="$package_list" FILES="$builder/files"
+
+shopt -s nullglob
+rootfs=(bin/targets/armsr/armv8/*rootfs.tar.gz)
+[[ ${#rootfs[@]} == 1 ]]
+cp "${rootfs[0]}" "$root/openwrt-armsr/"

@@ -1,0 +1,16 @@
+#!/bin/sh
+# The integrated GMAC stays on the LAN, even with a tethered phone at first boot.
+. /lib/functions/uci-defaults.sh
+
+lan_device=eth0
+for link in /sys/class/net/*; do
+	case "$(readlink -f "$link/device/driver")" in
+		*/rk_gmac-dwmac|*/dwmac-rk)
+			lan_device=${link##*/}
+			break
+			;;
+	esac
+done
+board_config_update
+ucidef_set_interfaces_lan_wan "$lan_device" usb0
+board_config_flush

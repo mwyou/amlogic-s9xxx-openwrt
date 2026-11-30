@@ -1,0 +1,64 @@
+name: Build OEC USB router (ImmortalWrt)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  firmware:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install image build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends btrfs-progs dosfstools gdisk parted pigz \
+            u-boot-tools libelf-dev libncurses-dev gawk gettext rsync unzip zstd uuid-runtime \
+            device-tree-compiler genisoimage qemu-utils
+
+      - name: Resolve the latest ophub RK35xx 6.1 kernel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          kernel=$(gh api repos/ophub/kernel/releases/tags/kernel_rk35xx --jq '.assets[].name' |
+            sed -nE 's/^(6\.1\.[0-9]+)\.tar\.gz$/\1/p' | sort -V | tail -1)
+          [[ "$kernel" =~ ^6\.1\.[0-9]+$ ]]
+          echo "OEC_KERNEL=$kernel" >> "$GITHUB_ENV"
+          echo "Using kernel_rk35xx/$kernel"
+
+      - name: Assemble ImmortalWrt and applications
+        run: bash config/oec/build-rootfs.sh
+
+      - name: Package original-eMMC OEC
+        run: |
+          common=make-openwrt/openwrt-files/common-files
+          cp -a config/oec/files/. "$common/"
+          sed -i "s|https://github.com/ophub/amlogic-s9xxx-openwrt|https://github.com/$GITHUB_REPOSITORY|;s|_openwrt_main_|OEC_ImmortalWrt_|" "$common/etc/config/amlogic"
+          sudo ./remake -b wxy-oect -r ophub/kernel -k "$OEC_KERNEL" -a false -n "$GITHUB_REPOSITORY_OWNER"
+
+      - name: Verify final disk image and application inventory
+        run: |
+          shopt -s nullglob
+          images=(openwrt/out/*wxy-oect_k"${OEC_KERNEL}"_*.img.gz)
+          [[ ${#images[@]} == 1 ]]
+          sudo bash config/oec/verify-image.sh "${images[0]}" "$OEC_KERNEL"
+          sudo chown -R "$(id -u):$(id -g)" results
+          mv "${images[0]}" results/
+          (cd results && sha256sum *.img.gz > SHA256SUMS)
+
+      - name: Publish checked image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="OEC_ImmortalWrt_25.12.2_${OEC_KERNEL}_${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" results/* --target "$GITHUB_SHA" \
+            --title "OEC · ImmortalWrt 25.12.2 · rk35xx $OEC_KERNEL" \
+            --notes "原装 eMMC 网心云 OEC，使用 ophub 的 wxy-oect 板型。安卓 USB 共享作为 WAN，实体网口为 LAN，默认管理地址 192.168.1.1。packages.json 列出镜像内实际安装的软件包，SHA256SUMS 用于核对下载。"

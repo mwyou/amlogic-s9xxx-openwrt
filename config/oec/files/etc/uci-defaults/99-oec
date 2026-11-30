@@ -1,0 +1,14 @@
+#!/bin/sh
+uci -q batch <<'UCI'
+set network.wan.proto='dhcp'
+set network.wan.oec_usb_auto='1'
+set luci.main.lang='zh_cn'
+set luci.main.mediaurlbase='/luci-static/argon'
+commit network
+commit luci
+UCI
+# Cover phones connected before netifd's first boot as well as later hotplug.
+for link in /sys/class/net/*; do
+	ACTION=add INTERFACE="${link##*/}" sh /etc/hotplug.d/net/95-oec-tether
+done
+exit 0
