@@ -57,8 +57,8 @@ jobs:
           images=(openwrt/out/*wxy-oect_k"${OEC_KERNEL}"_*.img.gz)
           [[ ${#images[@]} == 1 ]]
           sudo bash config/oec/verify-image.sh "${images[0]}" "$OEC_KERNEL"
+          sudo mv -- "${images[0]}" results/
           sudo chown -R "$(id -u):$(id -g)" results
-          mv "${images[0]}" results/
           (cd results && sha256sum *.img.gz > SHA256SUMS)
 
       - name: Publish checked image
