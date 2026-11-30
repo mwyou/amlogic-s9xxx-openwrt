@@ -37,6 +37,7 @@ shopt -s nullglob
 modules=("$root"/lib/modules/"$kernel"*)
 [[ ${#modules[@]} == 1 ]]
 kernel_release=${modules[0]##*/}
+bash config/oec/verify-front-led.sh "$work/boot/dtb/rockchip/rk3566-wxy-oec-turbo-4g.dtb" "$root" "$kernel_release" "$work"
 catalog="$root/usr/share/oec/usb-net-drivers.txt"
 for name in rndis_host cdc_ncm cdc_ether r8152 asix ax88179_178a lan78xx ipheth \
     cdc_mbim qmi_wwan rtl8xxxu mt7921u rt2800usb; do

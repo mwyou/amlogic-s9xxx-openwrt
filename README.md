@@ -7,6 +7,7 @@
 - 在安卓手机上开启 USB 网络共享，OEC 的 USB WAN 会通过 DHCP 获取地址。
 - 将电脑或交换机接到 OEC 的实体网口。这个网口是 LAN，网关和 DNS 均为 `192.168.1.1`。默认 IPv4 地址池为 `192.168.1.100` 至 `192.168.1.249`，租期 12 小时。
 - 用浏览器打开 `192.168.1.1`。全新安装的主机名和 LuCI 型号均为 `OEC`。Argon 默认随系统切换深浅模式，浅色用 `#F4B9BD`，深色用 `#F8CECF`。登录背景使用固件内置的 `wallhaven-e8r75w.png`，断网时也能显示。配色可在 Argon 设置中调整。
+- 系统启动后，前面板 RGB 灯以浅色主题的淡粉色为目标常亮。打开 **系统 → LED 配置 → OEC front RGB → 编辑**，可调整红、绿、蓝三路强度（0–255）。默认值为 255、137、143。灯珠和面罩会影响实际色调。
 
 固件预装 Samba、DiskMan、OpenClash（含 Mihomo）、EasyTier、UPnP、WOL Ultra、Cloudflared、ttyd、FileBrowser Go、Docker、Compose、DockerMan 和晶晨宝盒。[预装软件配置](config/oec/packages.txt)
 

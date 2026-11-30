@@ -1,0 +1,16 @@
+#!/bin/sh
+# Keep any adjustment already saved in LuCI across firmware upgrades.
+uci -q get system.oec_front >/dev/null && exit 0
+
+# Linearize the sRGB accent #F4B9BD and normalize red to full intensity.
+uci -q batch <<'UCI'
+set system.oec_front=led
+set system.oec_front.name='OEC front RGB'
+set system.oec_front.sysfs='oec:rgb:status'
+set system.oec_front.trigger='default-on'
+set system.oec_front.default='1'
+set system.oec_front.color_red='255'
+set system.oec_front.color_green='137'
+set system.oec_front.color_blue='143'
+commit system
+UCI

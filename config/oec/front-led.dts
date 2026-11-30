@@ -1,0 +1,52 @@
+/dts-v1/;
+/plugin/;
+
+/* Reuse the three active-low outputs of the original-eMMC OEC front lamp. */
+&{/gpio-leds} {
+	status = "disabled";
+};
+
+&{/} {
+	front_red_pwm: pwm-front-red {
+		compatible = "pwm-gpio";
+		#pwm-cells = <3>;
+		gpios = <&gpio0 19 1>; /* GPIO0_C3 */
+	};
+
+	front_green_pwm: pwm-front-green {
+		compatible = "pwm-gpio";
+		#pwm-cells = <3>;
+		gpios = <&gpio3 12 1>; /* GPIO3_B4 */
+	};
+
+	front_blue_pwm: pwm-front-blue {
+		compatible = "pwm-gpio";
+		#pwm-cells = <3>;
+		gpios = <&gpio3 11 1>; /* GPIO3_B3 */
+	};
+
+	front-led-controller {
+		compatible = "pwm-leds-multicolor";
+
+		multi-led {
+			label = "oec:rgb:status";
+			color = <9>; /* LED_COLOR_ID_RGB */
+			function = "status";
+			max-brightness = <255>;
+
+			/* 250 Hz; polarity is already handled by each GPIO descriptor. */
+			led-red {
+				color = <1>;
+				pwms = <&front_red_pwm 0 4000000 0>;
+			};
+			led-green {
+				color = <2>;
+				pwms = <&front_green_pwm 0 4000000 0>;
+			};
+			led-blue {
+				color = <3>;
+				pwms = <&front_blue_pwm 0 4000000 0>;
+			};
+		};
+	};
+};
