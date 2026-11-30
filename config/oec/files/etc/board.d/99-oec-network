@@ -12,5 +12,7 @@ for link in /sys/class/net/*; do
 	esac
 done
 board_config_update
+ucidef_set_hostname OEC
+ucidef_set_model_name OEC
 ucidef_set_interfaces_lan_wan "$lan_device" usb0
 board_config_flush

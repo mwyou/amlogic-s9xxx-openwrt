@@ -68,4 +68,4 @@ jobs:
           tag="OEC_ImmortalWrt_25.12.2_${OEC_KERNEL}_${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
           gh release create "$tag" results/* --target "$GITHUB_SHA" \
             --title "OEC · ImmortalWrt 25.12.2 · rk35xx $OEC_KERNEL" \
-            --notes "原装 eMMC 网心云 OEC，使用 ophub 的 wxy-oect 板型。安卓 USB 共享作为 WAN，实体网口为 LAN，默认管理地址 192.168.1.1。usb-net-drivers.txt 列出本内核可按 USB 设备 ID 匹配的网络驱动。packages.json 列出已安装软件包，SHA256SUMS 用于核对镜像。"
+            --notes "原装 eMMC 网心云 OEC，使用 ophub 的 wxy-oect 板型。默认主机名和型号均为 OEC。安卓 USB 共享作为 WAN，实体网口为 LAN，默认管理地址 192.168.1.1。usb-net-drivers.txt 列出本内核可按 USB 设备 ID 匹配的网络驱动。packages.json 列出已安装软件包，SHA256SUMS 用于核对镜像。"

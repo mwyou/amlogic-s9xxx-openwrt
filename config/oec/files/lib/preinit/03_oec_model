@@ -1,0 +1,7 @@
+# procd reads this display name for ubus system board on every boot.
+oec_display_model() {
+	mkdir -p /tmp/sysinfo
+	echo OEC > /tmp/sysinfo/model
+}
+
+boot_hook_add preinit_main oec_display_model

@@ -18,7 +18,12 @@ gzip -dc "$image" > "$work/oec.img"
 loop=$(losetup --find --show --partscan --read-only "$work/oec.img")
 udevadm settle
 mount -o ro,noload "${loop}p1" "$work/boot"
-mount -o ro,nologreplay "${loop}p2" "$work/root"
+if ! mount -t btrfs -o ro,rescue=nologreplay "${loop}p2" "$work/root"; then
+    blkid "${loop}p2"
+    dmesg | tail -n 25
+    btrfs check --readonly "${loop}p2"
+    exit 1
+fi
 root="$work/root"
 release="$root/etc/flippy-openwrt-release"
 grep -Fx "BOARD='wxy-oect'" "$release"
@@ -45,9 +50,13 @@ for path in etc/board.d/99-oec-network etc/uci-defaults/99-oec etc/hotplug.d/net
     lib/firmware/aic8800_usb/aic8800DC/fmacfw_calib_8800dc_u02.bin etc/openclash/core/clash_meta; do
     test -s "$root/$path"
 done
+grep -Fx 'ucidef_set_hostname OEC' "$root/etc/board.d/99-oec-network"
+grep -Fx 'ucidef_set_model_name OEC' "$root/etc/board.d/99-oec-network"
+grep -Fx "set system.@system[0].hostname='OEC'" "$root/etc/uci-defaults/99-oec"
+grep -Fq 'echo OEC > /tmp/sysinfo/model' "$root/lib/preinit/03_oec_model"
 file "$root/etc/openclash/core/clash_meta" | grep -i 'aarch64'
 apk="$repo/oec-imagebuilder/staging_dir/host/bin/apk"
-"$apk" --root "$root" --no-network query --format json --fields name,version --installed '*' > results/packages.json
+"$apk" --root "$root" --no-network query --format json --fields name,version --all-matches --installed '*' > results/packages.json
 jq -r '.[] | .name' results/packages.json | sort -u > "$work/names"
 while read -r name; do
     # ophub replaces the ImageBuilder kernel and modules with the matching RK35xx set.
