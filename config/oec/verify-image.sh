@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+trap 'printf "Image check failed at line %s: %s\n" "$LINENO" "$BASH_COMMAND" >&2' ERR
 
 repo=$PWD
 image=$1

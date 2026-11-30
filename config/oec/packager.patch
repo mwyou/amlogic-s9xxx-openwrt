@@ -1,5 +1,19 @@
 --- a/remake
 +++ b/remake
+@@ -534,11 +534,11 @@
+     # Remove Armbian-specific files from the [ sbin ] directory
+     find "${git_tmp_path}" -type d -path "*/platform-files/*/rootfs/usr/sbin" -prune -exec rm -rf {} +
+     # Move the platform files to the storage directory
+-    cp -af --update=none --no-preserve=ownership "${git_tmp_path}/build-armbian/armbian-files/platform-files/." "${platform_files}" ||
++    rsync -a --ignore-existing --exclude=/bootfs/dtb/ "${git_tmp_path}/build-armbian/armbian-files/platform-files/rockchip/" "${platform_files}/rockchip/" ||
+         error_msg "OpenWrt: platform-files download failed."
+     echo -e "${INFO} OpenWrt: platform-files download completed."
+     # Move the different files to the storage directory
+-    cp -af --update=none --no-preserve=ownership "${git_tmp_path}/build-armbian/armbian-files/different-files/." "${different_files}" ||
++    cp -af --update=none --no-preserve=ownership "${git_tmp_path}/build-armbian/armbian-files/different-files/wxy-oect/." "${different_files}/wxy-oect" ||
+         error_msg "OpenWrt: different-files download failed."
+     echo -e "${INFO} OpenWrt: different-files download completed."
+     # Move the balethirq files to the storage directory
 @@ -971,9 +971,9 @@
 
      # 02. For /boot/dtb/${PLATFORM}/*

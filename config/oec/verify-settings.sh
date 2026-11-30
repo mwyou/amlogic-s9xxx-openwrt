@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Verify the installed settings and exercise the ARM dnsmasq on an isolated virtual LAN.
 set -euo pipefail
+trap 'printf "Settings check failed at line %s: %s\n" "$LINENO" "$BASH_COMMAND" >&2' ERR
 root=$1
 work=$2
 uci() { qemu-aarch64-static -L "$root" "$root/sbin/uci" -q -c "$root/etc/config" "$@"; }
