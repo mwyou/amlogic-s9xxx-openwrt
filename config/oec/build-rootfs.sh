@@ -52,7 +52,11 @@ printf '%s\n' CONFIG_TARGET_ROOTFS_TARGZ=y >> .config
 package_list=$(awk 'NF && $1 !~ /^#/ { print $1 }' "$profile/packages.txt" | paste -sd ' ' -)
 make image PROFILE=generic PACKAGES="$package_list" FILES="$builder/files"
 
-shopt -s nullglob
-rootfs=(bin/targets/armsr/armv8/*rootfs.tar.gz)
-[[ ${#rootfs[@]} == 1 ]]
-cp "${rootfs[0]}" "$root/openwrt-armsr/"
+target_dir=bin/targets/armsr/armv8
+rootfs="$target_dir/immortalwrt-$version-armsr-armv8-generic-targz-rootfs.tar.gz"
+if [[ ! -s "$rootfs" ]]; then
+    printf 'Missing generic profile archive: %s\n' "$rootfs" >&2
+    ls -lh "$target_dir" >&2
+    exit 1
+fi
+cp -v "$rootfs" "$root/openwrt-armsr/"
