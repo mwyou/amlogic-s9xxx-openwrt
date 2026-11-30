@@ -4,7 +4,8 @@ set -euo pipefail
 root=$PWD
 profile="$root/config/oec"
 builder="$root/oec-imagebuilder"
-mkdir -p "$builder" "$root/openwrt-armsr"
+packager="$root/ophub"
+mkdir -p "$builder" "$packager/openwrt-armsr"
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 
@@ -20,6 +21,16 @@ fetch "https://downloads.immortalwrt.org/releases/$version/targets/armsr/armv8/$
     a8c1ffda15e7d79854ff4afd711da3e7224e84945c79f03d80fc6cf48727cb9c
 tar --zstd -xf "$scratch/$ib" -C "$builder" --strip-components=1
 mkdir -p "$builder/packages" "$builder/files/etc/openclash/core"
+
+# The official luci-light collection hard-depends on Bootstrap. Supply the same
+# web server, protocols and admin modules with Argon so luci-ssl and the distro
+# defaults can keep their normal dependency on luci-light.
+"$builder/staging_dir/host/bin/apk" mkpkg \
+    --info name:oec-luci-light --info version:1-r1 --info arch:aarch64_generic \
+    --info license:Apache-2.0 --info 'description:LuCI light with Argon for OEC' \
+    --info provides:luci-light=1 \
+    --info 'depends:luci-mod-admin-full luci-app-firewall luci-proto-ipv6 luci-proto-ppp luci-theme-argon rpcd-mod-rrdns uhttpd uhttpd-mod-ubus' \
+    --output "$builder/packages/oec-luci-light-1-r1.apk"
 
 # The two out-of-feed LuCI apps follow the same maintainers as mwyou/OpenWRT-CI.
 easy=https://github.com/EasyTier/luci-app-easytier/releases/download/v2.6.4
@@ -47,7 +58,7 @@ chmod 0755 "$builder/files/etc/openclash/core/clash_meta"
 
 # Index the modules shipped by the selected BSP, before remake installs that same archive.
 mkdir -p "$scratch/modules/lib/modules"
-modules_archive=("$root/make-openwrt/kernel/rk35xx/$OEC_KERNEL"/modules-*.tar.gz)
+modules_archive=("$packager/make-openwrt/kernel/rk35xx/$OEC_KERNEL"/modules-*.tar.gz)
 [[ ${#modules_archive[@]} == 1 && -s "${modules_archive[0]}" ]]
 tar -xzf "${modules_archive[0]}" -C "$scratch/modules/lib/modules"
 module_dir=("$scratch/modules/lib/modules/$OEC_KERNEL"*)
@@ -77,4 +88,4 @@ if [[ ! -s "$rootfs" ]]; then
     ls -lh "$target_dir" >&2
     exit 1
 fi
-cp -v "$rootfs" "$root/openwrt-armsr/"
+cp -v "$rootfs" "$packager/openwrt-armsr/"

@@ -1,0 +1,24 @@
+--- a/remake
++++ b/remake
+@@ -971,9 +971,9 @@
+
+     # 02. For /boot/dtb/${PLATFORM}/*
+     [[ -d "${tag_bootfs}/dtb/${PLATFORM}" ]] || mkdir -p ${tag_bootfs}/dtb/${PLATFORM}
+-    tar -mxzf ${kernel_dtb} -C ${tag_bootfs}/dtb/${PLATFORM}
++    tar -mxzf "${kernel_dtb}" -C "${tag_bootfs}/dtb/${PLATFORM}" --wildcards --no-anchored "${FDTFILE}"
+     [[ "${PLATFORM}" == "rockchip" ]] && ln -sf dtb ${tag_bootfs}/dtb-${kernel_name}
+-    [[ "$(ls ${tag_bootfs}/dtb/${PLATFORM} -l 2>/dev/null | grep "^-" | wc -l)" -ge "2" ]] || error_msg "/boot/dtb/${PLATFORM} files is missing."
++    [[ -s "${tag_bootfs}/dtb/${PLATFORM}/${FDTFILE}" ]] || error_msg "Missing OEC device tree: ${FDTFILE}"
+
+     # 03. For /lib/modules/${kernel_name}
+     tar -mxzf ${kernel_modules} -C ${tag_rootfs}/lib/modules
+@@ -1072,6 +1072,9 @@
+
+     # Add directory
+     mkdir -p .reserved boot run
++
++    # Set the installed LuCI default before the first-boot scripts run.
++    sed -i 's|/luci-static/bootstrap|/luci-static/argon|' etc/config/luci
+
+     # Set default IP address
+     [[ "${openwrt_ip}" != "192.168.1.1" && -f "bin/config_generate" ]] && {

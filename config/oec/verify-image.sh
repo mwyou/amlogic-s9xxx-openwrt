@@ -30,7 +30,8 @@ grep -Fx "BOARD='wxy-oect'" "$release"
 grep -Fx "KERNEL_TAGS='rk35xx'" "$release"
 grep -Fx "KERNEL_VERSION='$kernel'" "$release"
 grep -q 'rk3566-wxy-oec-turbo-4g.dtb' "$work/boot/extlinux/extlinux.conf"
-[[ -n $(find "$work/boot" -name rk3566-wxy-oec-turbo-4g.dtb -print -quit) ]]
+[[ $(find "$work/boot" -type f -name '*.dtb' -printf '%f\n') == rk3566-wxy-oec-turbo-4g.dtb ]]
+[[ $(awk -F: '{gsub(/[[:space:]]/, "", $14); print $14}' "$root/etc/model_database.conf") == wxy-oect ]]
 shopt -s nullglob
 modules=("$root"/lib/modules/"$kernel"*)
 [[ ${#modules[@]} == 1 ]]
@@ -58,6 +59,9 @@ file "$root/etc/openclash/core/clash_meta" | grep -i 'aarch64'
 apk="$repo/oec-imagebuilder/staging_dir/host/bin/apk"
 "$apk" --root "$root" --no-network query --format json --fields name,version --all-matches --installed '*' > results/packages.json
 jq -r '.[] | .name' results/packages.json | sort -u > "$work/names"
+[[ $(grep '^luci-theme-' "$work/names") == luci-theme-argon ]]
+[[ -d "$root/www/luci-static/argon" && ! -e "$root/www/luci-static/bootstrap" ]]
+bash config/oec/verify-settings.sh "$root" "$work"
 while read -r name; do
     # ophub replaces the ImageBuilder kernel and modules with the matching RK35xx set.
     case "$name" in ''|'#'*|-*|kmod-*) continue ;; esac

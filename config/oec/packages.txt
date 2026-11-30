@@ -1,4 +1,6 @@
 # Web management and the box maintenance tools
+oec-luci-light
+-luci-theme-bootstrap
 luci-ssl
 luci-i18n-base-zh-cn
 luci-app-firewall

@@ -17,12 +17,26 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Check out the ophub OEC packager
+        uses: actions/checkout@v6
+        with:
+          repository: ophub/amlogic-s9xxx-openwrt
+          ref: 64d2b8cd56caeb8575be9e30b6edeb300970d663
+          path: ophub
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /remake
+            /make-openwrt/openwrt-files/common-files/
+            /make-openwrt/openwrt-files/platform-files/rockchip/
+            /make-openwrt/openwrt-files/different-files/wxy-oect/
+
       - name: Install image build tools
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends btrfs-progs dosfstools gdisk parted pigz \
             u-boot-tools libelf-dev libncurses-dev gawk gettext rsync unzip zstd uuid-runtime \
-            device-tree-compiler genisoimage qemu-utils kmod linux-firmware
+            device-tree-compiler kmod linux-firmware qemu-user-static iproute2 udhcpc
 
       - name: Resolve the latest ophub RK35xx 6.1 kernel
         env:
@@ -35,7 +49,7 @@ jobs:
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
           echo "OEC_KERNEL=$kernel" >> "$GITHUB_ENV"
           echo "Using kernel_rk35xx/$kernel"
-          cache=make-openwrt/kernel/rk35xx
+          cache=ophub/make-openwrt/kernel/rk35xx
           mkdir -p "$cache"
           gh release download kernel_rk35xx --repo ophub/kernel --pattern "$archive" --dir "$RUNNER_TEMP"
           echo "${digest#sha256:}  $RUNNER_TEMP/$archive" | sha256sum --check
@@ -45,16 +59,21 @@ jobs:
         run: bash config/oec/build-rootfs.sh
 
       - name: Package original-eMMC OEC
+        working-directory: ophub
         run: |
+          git apply ../config/oec/packager.patch
           common=make-openwrt/openwrt-files/common-files
-          cp -a config/oec/files/. "$common/"
+          awk -F: '$14 ~ /^[[:space:]]*wxy-oect[[:space:]]*$/' "$common/etc/model_database.conf" > "$RUNNER_TEMP/oec-board"
+          [[ $(wc -l < "$RUNNER_TEMP/oec-board") == 1 ]]
+          install -m 0644 "$RUNNER_TEMP/oec-board" "$common/etc/model_database.conf"
+          cp -a ../config/oec/files/. "$common/"
           sed -i "s|https://github.com/ophub/amlogic-s9xxx-openwrt|https://github.com/$GITHUB_REPOSITORY|;s|_openwrt_main_|OEC_ImmortalWrt_|" "$common/etc/config/amlogic"
           sudo ./remake -b wxy-oect -r ophub/kernel -k "$OEC_KERNEL" -a false -n "$GITHUB_REPOSITORY_OWNER"
 
       - name: Verify final disk image and application inventory
         run: |
           shopt -s nullglob
-          images=(openwrt/out/*wxy-oect_k"${OEC_KERNEL}"_*.img.gz)
+          images=(ophub/openwrt/out/*wxy-oect_k"${OEC_KERNEL}"_*.img.gz)
           [[ ${#images[@]} == 1 ]]
           sudo bash config/oec/verify-image.sh "${images[0]}" "$OEC_KERNEL"
           sudo mv -- "${images[0]}" results/
@@ -68,4 +87,4 @@ jobs:
           tag="OEC_ImmortalWrt_25.12.2_${OEC_KERNEL}_${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
           gh release create "$tag" results/* --target "$GITHUB_SHA" \
             --title "OEC · ImmortalWrt 25.12.2 · rk35xx $OEC_KERNEL" \
-            --notes "原装 eMMC 网心云 OEC，使用 ophub 的 wxy-oect 板型。默认主机名和型号均为 OEC。安卓 USB 共享作为 WAN，实体网口为 LAN，默认管理地址 192.168.1.1。usb-net-drivers.txt 列出本内核可按 USB 设备 ID 匹配的网络驱动。packages.json 列出已安装软件包，SHA256SUMS 用于核对镜像。"
+            --notes "原装 eMMC 网心云 OEC，主机名和型号均为 OEC。LuCI 仅预装 Argon，浅色和深色模式使用粉色。安卓 USB 共享作为 WAN。实体网口为 LAN，管理地址 192.168.1.1，IPv4 DHCP 地址池 192.168.1.100–192.168.1.249，租期 12 小时。软件包、USB 网络驱动清单及镜像 SHA-256 随附。"

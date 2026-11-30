@@ -15,4 +15,5 @@ board_config_update
 ucidef_set_hostname OEC
 ucidef_set_model_name OEC
 ucidef_set_interfaces_lan_wan "$lan_device" usb0
+ucidef_set_interface lan ipaddr 192.168.1.1 netmask 255.255.255.0
 board_config_flush
