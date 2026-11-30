@@ -26,13 +26,19 @@
 
      # 03. For /lib/modules/${kernel_name}
      tar -mxzf ${kernel_modules} -C ${tag_rootfs}/lib/modules
-@@ -1072,6 +1072,9 @@
+@@ -1072,6 +1072,15 @@
 
      # Add directory
      mkdir -p .reserved boot run
 +
 +    # Set the installed LuCI default before the first-boot scripts run.
 +    sed -i 's|/luci-static/bootstrap|/luci-static/argon|' etc/config/luci
++
++    # Argon's stock login button uses white lettering on both pale accent colors.
++    sed -i '/^[[:space:]]*:root {$/i\
++        {% if (primary == "#F4B9BD" && dark_primary == "#F8CECF"): %}\
++        .login-page .login-container .login-form .cbi-button-apply { color: #3c2935 !important; }\
++        {% endif %}' usr/share/ucode/luci/template/themes/argon/header_login.ut
 
      # Set default IP address
      [[ "${openwrt_ip}" != "192.168.1.1" && -f "bin/config_generate" ]] && {

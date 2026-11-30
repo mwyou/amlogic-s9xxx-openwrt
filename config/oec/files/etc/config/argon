@@ -1,9 +1,9 @@
 config global
 	option mode 'normal'
-	option primary '#C2185B'
-	option dark_primary '#D63384'
+	option primary '#F4B9BD'
+	option dark_primary '#F8CECF'
 	option blur '0'
 	option blur_dark '0'
 	option transparency '0.3'
 	option transparency_dark '0.3'
-	option online_wallpaper 'bing'
+	option online_wallpaper 'none'

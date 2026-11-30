@@ -87,4 +87,4 @@ jobs:
           tag="OEC_ImmortalWrt_25.12.2_${OEC_KERNEL}_${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
           gh release create "$tag" results/* --target "$GITHUB_SHA" \
             --title "OEC · ImmortalWrt 25.12.2 · rk35xx $OEC_KERNEL" \
-            --notes "原装 eMMC 网心云 OEC，主机名和型号均为 OEC。LuCI 仅预装 Argon，浅色和深色模式使用粉色。安卓 USB 共享作为 WAN。实体网口为 LAN，管理地址 192.168.1.1，IPv4 DHCP 地址池 192.168.1.100–192.168.1.249，租期 12 小时。软件包、USB 网络驱动清单及镜像 SHA-256 随附。"
+            --notes "原装 eMMC 网心云 OEC，主机名和型号均为 OEC。LuCI 仅预装 Argon，浅色主色为 #F4B9BD，深色主色为 #F8CECF。登录背景内置 wallhaven-e8r75w.png，支持离线显示。安卓 USB 共享作为 WAN。实体网口为 LAN，管理地址 192.168.1.1，IPv4 DHCP 地址池 192.168.1.100–192.168.1.249，租期 12 小时。软件包、USB 网络驱动清单及镜像 SHA-256 随附。"

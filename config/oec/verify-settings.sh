@@ -7,9 +7,16 @@ work=$2
 uci() { qemu-aarch64-static -L "$root" "$root/sbin/uci" -q -c "$root/etc/config" "$@"; }
 
 [[ $(uci get luci.main.mediaurlbase) == /luci-static/argon ]]
-[[ $(uci get 'argon.@global[0].primary') == '#C2185B' ]]
-[[ $(uci get 'argon.@global[0].dark_primary') == '#D63384' ]]
+[[ $(uci get 'argon.@global[0].primary') == '#F4B9BD' ]]
+[[ $(uci get 'argon.@global[0].dark_primary') == '#F8CECF' ]]
 [[ $(uci get 'argon.@global[0].mode') == normal ]]
+[[ $(uci get 'argon.@global[0].online_wallpaper') == none ]]
+grep -Fq '.cbi-button-apply { color: #3c2935' "$root/usr/share/ucode/luci/template/themes/argon/header_login.ut"
+wallpaper_dir=/www/luci-static/argon/background
+wallpaper=wallhaven-e8r75w.png
+[[ $(find "$root$wallpaper_dir" -maxdepth 1 -iregex '.*\.\(jpe?g\|png\|gif\|webp\|mp4\|webm\)' -printf '%f\n') == "$wallpaper" ]]
+cmp "config/oec/files$wallpaper_dir/$wallpaper" "$root$wallpaper_dir/$wallpaper"
+printf 'Verified local Argon login background: %s\n' "$wallpaper"
 
 board="$root/etc/board.d/99-oec-network"
 grep -Fqx 'ucidef_set_interfaces_lan_wan "$lan_device" usb0' "$board"
