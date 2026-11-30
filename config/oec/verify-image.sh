@@ -29,11 +29,20 @@ grep -q 'rk3566-wxy-oec-turbo-4g.dtb' "$work/boot/extlinux/extlinux.conf"
 shopt -s nullglob
 modules=("$root"/lib/modules/"$kernel"*)
 [[ ${#modules[@]} == 1 ]]
-for name in rndis_host cdc_ncm; do
-    [[ -n $(find "${modules[0]}" -name "$name.ko*" -print -quit) ]] || { echo "Missing $name"; exit 1; }
+kernel_release=${modules[0]##*/}
+catalog="$root/usr/share/oec/usb-net-drivers.txt"
+for name in rndis_host cdc_ncm cdc_ether r8152 asix ax88179_178a lan78xx ipheth \
+    cdc_mbim qmi_wwan rtl8xxxu mt7921u rt2800usb; do
+    grep -Fxq "$name" "$catalog" || { echo "Missing USB driver: $name"; exit 1; }
 done
+while read -r name; do
+    modinfo -b "$root" -k "$kernel_release" -F filename "$name" >/dev/null
+done < "$catalog"
+modprobe -d "$root" -S "$kernel_release" -R 'usb:v0BDAp8153d3000dc00dsc00dp00icFFiscFFip00in00' | grep -Fx r8152
+cp "$catalog" results/usb-net-drivers.txt
 for path in etc/board.d/99-oec-network etc/uci-defaults/99-oec etc/hotplug.d/net/95-oec-tether \
-    etc/modules.d/76-oec-tether etc/openclash/core/clash_meta; do
+    etc/hotplug.d/usb/30-oec-net-drivers etc/modules.d/76-oec-tether sbin/kmod \
+    lib/firmware/aic8800_usb/aic8800DC/fmacfw_calib_8800dc_u02.bin etc/openclash/core/clash_meta; do
     test -s "$root/$path"
 done
 file "$root/etc/openclash/core/clash_meta" | grep -i 'aarch64'
@@ -45,4 +54,5 @@ while read -r name; do
     case "$name" in ''|'#'*|-*|kmod-*) continue ;; esac
     grep -Fxq "$name" "$work/names" || { echo "Missing package: $name"; exit 1; }
 done < config/oec/packages.txt
-printf 'Verified %s packages, %s, Android USB modules and OEC boot files.\n' "$(wc -l < "$work/names")" "$kernel"
+printf 'Verified %s packages, %s USB network modules, kernel %s and OEC boot files.\n' \
+    "$(wc -l < "$work/names")" "$(wc -l < "$catalog")" "$kernel"

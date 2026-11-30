@@ -1,0 +1,10 @@
+#!/bin/sh
+# procd sends add events for both coldplug and subsequently connected USB interfaces.
+case "$ACTION:$MODALIAS" in
+	add:usb:*) ;;
+	*) exit 0 ;;
+esac
+for driver in $(/sbin/modprobe --resolve-alias "$MODALIAS" 2>/dev/null); do
+	grep -Fxq "$driver" /usr/share/oec/usb-net-drivers.txt || continue
+	/sbin/modprobe --use-blacklist --quiet "$driver"
+done

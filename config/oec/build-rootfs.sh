@@ -45,6 +45,24 @@ fetch https://github.com/MetaCubeX/mihomo/releases/download/v1.19.34/mihomo-linu
 gzip -dc "$scratch/mihomo.gz" > "$builder/files/etc/openclash/core/clash_meta"
 chmod 0755 "$builder/files/etc/openclash/core/clash_meta"
 
+# Index the modules shipped by the selected BSP, before remake installs that same archive.
+mkdir -p "$scratch/modules/lib/modules"
+modules_archive=("$root/make-openwrt/kernel/rk35xx/$OEC_KERNEL"/modules-*.tar.gz)
+[[ ${#modules_archive[@]} == 1 && -s "${modules_archive[0]}" ]]
+tar -xzf "${modules_archive[0]}" -C "$scratch/modules/lib/modules"
+module_dir=("$scratch/modules/lib/modules/$OEC_KERNEL"*)
+[[ ${#module_dir[@]} == 1 && -d "${module_dir[0]}" ]]
+depmod -b "$scratch/modules" "${module_dir[0]##*/}"
+python3 "$profile/usb-net-drivers.py" "${module_dir[0]}" "$builder/files"
+
+# The vendor AIC USB driver constructs its firmware paths at runtime.
+git clone --quiet --filter=blob:none --no-checkout https://github.com/radxa-pkg/aic8800.git "$scratch/aic"
+git -C "$scratch/aic" sparse-checkout set src/USB/driver_fw/fw
+git -C "$scratch/aic" checkout --quiet --detach 5562c254b0231be34588dc608ec28c4f1d613285
+mkdir -p "$builder/files/lib/firmware/aic8800_usb"
+cp -a "$scratch/aic/src/USB/driver_fw/fw/." "$builder/files/lib/firmware/aic8800_usb/"
+cp "$scratch/aic/LICENSE" "$builder/files/usr/share/oec/AIC8800-LICENSE"
+
 cd "$builder"
 sed -i -E '/^CONFIG_TARGET_ROOTFS_(CPIOGZ|EXT4FS|SQUASHFS)=y$/s/^([^=]+)=y$/# \1 is not set/' .config
 sed -i '/CONFIG_TARGET_ROOTFS_TARGZ/d' .config
