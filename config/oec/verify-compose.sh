@@ -16,6 +16,9 @@ cleanup() {
         chroot "$root" logread | tail -100 || true
         tail -60 "$root/tmp/procd.log" 2>/dev/null || true
         tail -50 "$root/tmp/oec-mode-apply.log" 2>/dev/null || true
+        tail -30 "$root/tmp/phone-dhcp.log" 2>/dev/null || true
+        ip -n client -6 addr 2>/dev/null || true
+        ip -n phone -6 route 2>/dev/null || true
         ip -brief addr
         ip route
         chroot "$root" ubus call network.interface dump || true
