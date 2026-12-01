@@ -1,0 +1,21 @@
+name: Check packaged Compose runtime
+on: workflow_dispatch
+permissions:
+  actions: read
+  contents: read
+jobs:
+  check:
+    if: github.ref == 'refs/heads/immortalwrt'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: oec-release
+          path: results
+          run-id: 46548872319
+          github-token: ${{ github.token }}
+      - run: sudo unshare --mount --net --pid --uts --fork --kill-child bash config/oec/verify-compose.sh results/*.img.gz

@@ -45,9 +45,14 @@ diagnostics() {
 trap diagnostics EXIT
 ubusd -s /var/run/ubus/ubus.sock >/tmp/ubusd.log 2>&1 &
 ubusd_pid=$!
+for i in $(seq 1 15); do [ -S /var/run/ubus/ubus.sock ] && break; sleep 1; done
 rpcd -s /var/run/ubus/ubus.sock >/tmp/rpcd.log 2>&1 &
 rpcd_pid=$!
-timeout 30 ubus wait_for oecwrt.compose
+for i in $(seq 1 25); do
+	ubus list oecwrt.compose 2>/dev/null | grep -Fxq oecwrt.compose && break
+	sleep 1
+done
+ubus -v list oecwrt.compose | grep -F '"deploy"'
 [ -L /etc/rc.d/S99dockerd ]
 [ "$(uci -q get dockerd.globals.data_root)" = /opt/docker/ ]
 (
