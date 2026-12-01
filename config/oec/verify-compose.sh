@@ -39,7 +39,12 @@ mount -t tmpfs tmpfs "$root/tmp"
 
 source config/oec/verify-network.sh
 start_network_lab
+check_legacy 'initial fw4'
 exercise_wired_roles
+guest /etc/init.d/dockerd boot
+docker_ready() { guest docker info >/dev/null 2>&1; }
+await_check 'firmware Docker engine' docker_ready
+check_legacy 'Docker startup'
 
 chroot "$root" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root /bin/sh -e <<'GUEST'
 mkdir -p /var/run/ubus /var/lock /tmp/probe/bin /tmp/probe/lib /tmp/probe/tmp
@@ -74,13 +79,6 @@ curl -fsS "$base/luci-static/resources/view/dockerman/compose.js" | cmp - /www/l
 echo 'Authenticated LuCI route loaded the embedded DockerMan Compose view'
 [ -L /etc/rc.d/S99dockerd ]
 [ "$(uci -q get dockerd.globals.data_root)" = /opt/docker/ ]
-/etc/init.d/dockerd boot
-attempt=0
-until docker info >/dev/null 2>&1; do
-	[ "$attempt" -lt 45 ] || exit 1
-	attempt=$((attempt + 1))
-	sleep 1
-done
 docker version --format 'ARM64 Docker server {{.Server.Version}}, client {{.Client.Version}}'
 docker compose version
 data_root=$(docker info --format '{{.DockerRootDir}}')

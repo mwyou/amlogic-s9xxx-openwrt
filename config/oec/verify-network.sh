@@ -91,6 +91,7 @@ start_network_lab() {
     guest /etc/init.d/odhcpd start
     guest /etc/init.d/rpcd start
     guest ubus -t 25 wait_for oecwrt.mode
+    guest /usr/libexec/rpcd/oecwrt.mode call read <<<'{}' | jq -e '.mode=="router"'
     guest uhttpd -f -h /www -x /cgi-bin -u /ubus -p 0.0.0.0:8081 >"$root/tmp/uhttpd.log" 2>&1 &
     local page=http://127.0.0.1:8081/cgi-bin/luci/admin/network/oecmode
     curl -sS --retry 5 --retry-connrefused "$page" -o "$work/unauth"
@@ -202,6 +203,21 @@ exercise_wired_roles() {
 
 redirect_disabled() { [[ $(guest cat /proc/sys/net/ipv4/conf/eth0/send_redirects) == 0 ]]; }
 
+check_legacy() {
+    # The runner's explicit legacy readers share the firmware's network
+    # namespace. They inspect the actual kernel tables even when the firmware
+    # installs only the nft frontends. A non-ACCEPT base policy also matters.
+    local reader dump
+    for reader in iptables-legacy-save ip6tables-legacy-save; do
+        dump=$("$reader") || return 1
+        if grep -Eq '^-A |^:[^ ]+ (DROP|REJECT) ' <<< "$dump"; then
+            printf 'Unexpected %s state:\n%s\n' "$reader" "$dump" >&2
+            return 1
+        fi
+    done
+    echo "IPv4/IPv6 legacy tables verified clean ($1)"
+}
+
 verify_container_paths() {
     local container net bridge port wan_ip
     container=$(guest docker ps -q --filter label=com.docker.compose.project=ci-probe)
@@ -217,6 +233,7 @@ verify_container_paths() {
     wan_ip=$(guest ubus call network.interface.wan status | jq -er '.["ipv4-address"][0].address')
     for phase in initial reloaded; do
         [[ $phase != reloaded ]] || guest fw4 reload
+        check_legacy "$phase"
         [[ $(peer_fetch client "http://$probe_ip:8000/") == phone ]]
         [[ $(guest docker exec "$container" /usr/bin/curl -fsS --max-time 3 "http://$probe_ip:8000/") == phone ]]
         [[ $(guest docker run --rm --network bridge oecwrt-smoke:local /usr/bin/curl -fsS --max-time 3 "http://$probe_ip:8000/") == phone ]]
@@ -232,6 +249,7 @@ verify_container_paths() {
     await_check 'wired DHCP with Docker running' leased_from_home
     client_lease
     guest fw4 reload
+    check_legacy 'bypass with running containers'
     [[ $(peer_fetch client "http://$(home_address):18080/") == oec-compose ]]
     [[ $(guest docker exec "$container" /usr/bin/curl -fsS --max-time 3 "http://$probe_ip:8000/") == home ]]
     echo 'Running Compose project remains reachable and uses the home uplink after a manual switch'
