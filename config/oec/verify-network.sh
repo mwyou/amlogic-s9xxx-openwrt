@@ -109,6 +109,8 @@ start_network_lab() {
     guest /etc/init.d/odhcpd start
     guest /etc/init.d/rpcd start
     guest ubus -t 25 wait_for oecwrt.mode
+    guest ubus -t 15 wait_for apioai.accelerators
+    guest ubus -t 3 call apioai.accelerators usage | jq -e '(.units | type) == "object" and .uptime > 0'
     guest /usr/libexec/rpcd/oecwrt.mode call read <<<'{}' | jq -e '.mode=="router"'
     guest uhttpd -f -h /www -x /cgi-bin -u /ubus -p 0.0.0.0:8081 >"$root/tmp/uhttpd.log" 2>&1 &
     local page=http://127.0.0.1:8081/cgi-bin/luci/admin/network/oecmode

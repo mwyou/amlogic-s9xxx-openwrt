@@ -55,8 +55,12 @@ shopt -s nullglob
 modules=("$root"/lib/modules/"$kernel"*)
 [[ ${#modules[@]} == 1 ]]
 kernel_release=${modules[0]##*/}
-for option in NAMESPACES PID_NS CGROUPS CGROUP_PIDS MEMCG VETH BRIDGE OVERLAY_FS NF_NAT SECCOMP; do
+for option in NAMESPACES PID_NS CGROUPS CGROUP_PIDS MEMCG VETH BRIDGE OVERLAY_FS NF_NAT SECCOMP \
+    ROCKCHIP_RKNPU ROCKCHIP_MPP_SERVICE ROCKCHIP_MPP_RKVDEC2 ROCKCHIP_MPP_RKVENC DRM_PANFROST; do
     grep -Eq "^CONFIG_${option}=(y|m)$" "$work/boot/config-$kernel_release"
+done
+for node in npu@fde40000 gpu@fde60000 mpp-srv rkvenc@fdf40000 rkvdec@fdf80200; do
+    [[ $(fdtget -t s "$work/boot/dtb/rockchip/rk3566-wxy-oec-turbo-4g.dtb" "/$node" status) == okay ]]
 done
 for module in veth bridge overlay xt_addrtype; do
     modinfo -b "$root" -k "$kernel_release" "$module" >/dev/null
@@ -115,6 +119,9 @@ jq -r '.[] | .name' results/packages.json | sort -u > "$work/names"
 [[ $(grep '^luci-theme-' "$work/names") == luci-theme-apioai-wrt-ui ]]
 if grep -Eq '^luci-.*argon' "$work/names"; then exit 1; fi
 [[ -L "$root/etc/rc.d/S98apioai-traffic" && -x "$root/usr/libexec/apioai-traffic" ]]
+[[ -L "$root/etc/rc.d/S98apioai-accelerators" && -x "$root/etc/init.d/apioai-accelerators" ]]
+test -x "$root/usr/libexec/rpcd/apioai.accelerators"
+test -s "$root/www/luci-static/resources/apioai/accelerators.js"
 theme_pkgs=("$repo"/oec-imagebuilder/packages/luci-theme-apioai-wrt-ui-*.apk)
 [[ ${#theme_pkgs[@]} == 1 ]]
 theme_version=$(jq -er '.[] | select(.name == "luci-theme-apioai-wrt-ui") | .version' results/packages.json)

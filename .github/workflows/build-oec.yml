@@ -180,4 +180,4 @@ jobs:
           tag="OEC_ImmortalWrt_25.12.2_${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
           gh release create "$tag" release/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "OECWRT · ImmortalWrt 25.12.2 · RK35xx 6.1 / 6.12 · #${GITHUB_RUN_NUMBER}" \
-            --notes "适用于原装 eMMC 的网心云 OEC。两份镜像仅预装 apioai-wrt-ui $theme_version，总览顶部可检测 eMMC 磨损和备用块状态。全新刷机的 A/B 系统槽各约 2.5 GiB，第 4 分区供升级暂存。Docker 及 Compose 项目使用原生 SATA 硬盘。首次开机为主路由，管理地址 192.168.1.1，支持 USB 共享 IPv6 中继。packages.json 对应 6.1，packages-6.12.json 对应 6.12。"
+            --notes "适用于原装 eMMC 的网心云 OEC。两份镜像仅预装 apioai-wrt-ui $theme_version，总览可查看 NPU、GPU、视频编解码使用率和存储寿命。全新刷机的 A/B 系统槽各约 2.5 GiB，第 4 分区供升级暂存。Docker 及 Compose 项目使用原生 SATA 硬盘。首次开机为主路由，管理地址 192.168.1.1，支持 USB 共享 IPv6 中继。packages.json 对应 6.1，packages-6.12.json 对应 6.12。"

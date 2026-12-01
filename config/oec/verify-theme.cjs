@@ -55,6 +55,7 @@ const base = 'http://127.0.0.1:8081/cgi-bin/luci/';
         assert.equal(await sidebar.getByText('apioai-wrt-ui', { exact: true }).count(), 0);
         await dashboard.getByText('下游 DHCP 已启用').waitFor();
         await dashboard.locator('.ag-hero .ag-resource-list meter').first().waitFor();
+        await dashboard.locator('.ag-accelerators').waitFor({ state: 'attached' });
         await dashboard.locator('#status_leases').getByText(process.env.OEC_TEST_LEASE, { exact: true }).waitFor();
         await dashboard.locator('[data-module="10_system"] .table').waitFor();
         assert.ok(await dashboard.evaluate(el => {
