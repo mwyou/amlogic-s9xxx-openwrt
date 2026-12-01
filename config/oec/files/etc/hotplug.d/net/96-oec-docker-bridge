@@ -1,0 +1,11 @@
+#!/bin/sh
+# Linux interface groups survive fw4 reloads. Docker's standard bridge name
+# is br- followed by the first 12 hex digits of its network ID.
+[ "$ACTION" = add ] && [ -d "/sys/class/net/$INTERFACE/bridge" ] || exit 0
+case "$INTERFACE" in
+	docker0) ;;
+	br-????????????)
+		case "${INTERFACE#br-}" in *[!0-9a-f]*) exit 0 ;; esac ;;
+	*) exit 0 ;;
+esac
+ip link set dev "$INTERFACE" group 1667

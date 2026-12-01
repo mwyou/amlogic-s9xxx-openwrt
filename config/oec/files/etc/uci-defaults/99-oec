@@ -2,15 +2,64 @@
 case "$(uci -q get 'system.@system[0].hostname')" in
 	''|OEC|ImmortalWrt|OpenWrt) uci set 'system.@system[0].hostname=OECWRT' ;;
 esac
+wired=$(jsonfilter -i /etc/board.json -e '@.network.lan.device' -e '@.network.lan.ports[0]' | head -n1)
+wired=${wired:-eth0}
+# Keep the DHCP client on the physical port and the router services on a
+# separate bridge. The bridge is only claimed while the static LAN is up.
+if [ "$(uci -q get network.lan.device)" = "$wired" ]; then
+	uci set network.oec_bridge=device
+	uci set network.oec_bridge.type=bridge
+	uci set network.oec_bridge.name=br-lan
+	uci -q delete network.oec_bridge.ports
+	uci add_list network.oec_bridge.ports="$wired"
+	uci set network.lan.device=br-lan
+fi
+if [ -z "$(uci -q get network.lan.oec_mode)" ]; then
+	uci set network.lan.oec_mode=router
+	uci set network.lan.auto=1
+	uci set network.oec_home=interface
+	uci set network.oec_home.device="$wired"
+	uci set network.oec_home.proto=dhcp
+	uci set network.oec_home.auto=0
+	uci set network.oec_home.delegate=0
+fi
 uci -q batch <<'UCI'
 set network.wan.proto='dhcp'
 set network.wan.oec_usb_auto='1'
+set network.wan.metric='50'
+set network.wan.dns_metric='50'
+set dhcp.oec_home='dhcp'
+set dhcp.oec_home.interface='oec_home'
+set dhcp.oec_home.ignore='1'
+set dhcp.oec_home.ra='disabled'
+set dhcp.oec_home.dhcpv6='disabled'
+set dhcp.oec_home.ndp='disabled'
+set firewall.oec_home='zone'
+set firewall.oec_home.name='home'
+set firewall.oec_home.network='oec_home'
+set firewall.oec_home.input='ACCEPT'
+set firewall.oec_home.output='ACCEPT'
+set firewall.oec_home.forward='ACCEPT'
+set firewall.oec_home.masq='1'
 set luci.main.lang='zh_cn'
 set luci.main.mediaurlbase='/luci-static/argon'
 commit system
 commit network
+commit dhcp
+commit firewall
 commit luci
 UCI
+[ "$(uci -q get network.wan6.proto)" != dhcpv6 ] || {
+	uci set network.wan6.device='@wan'
+	uci commit network
+}
+# The packaged dockerd's default blanket reject also catches replies to
+# outgoing docker0 connections. Keep the WAN guard for new connections.
+if [ "$(uci -q get dockerd.firewall.device)" = docker0 ] &&
+   [ -z "$(uci -q get dockerd.firewall.extra_iptables_args)" ]; then
+	uci set dockerd.firewall.extra_iptables_args='--match conntrack --ctstate NEW'
+	uci commit dockerd
+fi
 
 # Recognize the stock colors saved by a keep-settings upgrade from the previous OEC image.
 if [ "$(uci -q get 'argon.@global[0].primary')" = '#C2185B' ] &&

@@ -30,6 +30,7 @@ coreutils-truncate
 -dnsmasq
 dnsmasq-full
 firewall4
+ip-full
 kmod-usb-net-rndis
 kmod-usb-net-cdc-ncm
 kmod

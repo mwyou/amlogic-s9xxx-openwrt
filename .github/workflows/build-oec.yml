@@ -106,9 +106,11 @@ jobs:
         with:
           name: oec-release
           path: results
-      - name: Deploy and stop a Compose project using the firmware's Docker engine
+      - name: Test LuCI routing profiles, DHCP, Docker Compose and fw4 on ARM64
         run: |
           (cd results && sha256sum -c SHA256SUMS)
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ndisc6
           sudo unshare --mount --net --pid --uts --fork --kill-child bash config/oec/verify-compose.sh results/*.img.gz
       - name: Publish checked image
         env:
@@ -118,4 +120,4 @@ jobs:
           tag="OEC_ImmortalWrt_25.12.2_${OEC_KERNEL}_${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
           gh release create "$tag" results/* --target "$GITHUB_SHA" \
             --title "OECWRT · ImmortalWrt 25.12.2 · rk35xx $OEC_KERNEL" \
-            --notes "适用于原装 eMMC 的网心云 OEC。系统名称和默认主机名为 OECWRT。服务 → Dockerman JS → 编排可直接编辑 YAML、部署和停止项目。Argon 浅色 #F4B9BD，深色 #F8CECF，登录背景内置 wallhaven-e8r75w.png。前灯默认淡粉色。安卓 USB 共享作为 WAN，原生网口为 LAN，管理地址 192.168.1.1。"
+            --notes "适用于原装 eMMC 的网心云 OEC。首次开机默认主路由，原生网口管理地址 192.168.1.1。可在「网络 → 工作模式」手动配置主路由的管理 IP、掩码和 DHCP 地址池，或切换旁路由并选用 DHCP 自动取址或固定 IP。模式随重启保留。Docker 编排位于「服务 → Dockerman JS → 编排」。已在 ARM64 虚拟网络验证工作模式、容器出网、端口发布和 fw4 重载。"

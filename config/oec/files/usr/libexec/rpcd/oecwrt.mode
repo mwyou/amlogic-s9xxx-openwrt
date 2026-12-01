@@ -1,0 +1,121 @@
+#!/bin/sh
+. /usr/share/libubox/jshn.sh
+umask 077
+filter=/usr/share/oec/mode.jq
+
+fail() { jq -nc --arg error "$1" '{error:$error}'; exit 0; }
+get() { uci -q get "$1" || :; }
+revision() { sha256sum /etc/config/network /etc/config/dhcp | sha256sum | cut -d' ' -f1; }
+
+activate() {
+	# Stop any server on the old LAN before changing the port's ownership.
+	/etc/init.d/dnsmasq stop
+	/etc/init.d/odhcpd stop
+	ubus call network.interface.lan down >/dev/null || return 1
+	ubus call network.interface.oec_home down >/dev/null || return 1
+	if [ "$1" != router ]; then
+		ubus call network.interface.wan down >/dev/null || return 1
+		[ -z "$(get network.wan6)" ] || ubus call network.interface.wan6 down >/dev/null || return 1
+	fi
+	ubus call network reload >/dev/null || return 1
+	if [ "$1" = router ]; then
+		ubus call network.interface.lan up >/dev/null || return 1
+		ubus call network.interface.wan up >/dev/null || return 1
+		[ -z "$(get network.wan6)" ] || ubus call network.interface.wan6 up >/dev/null || return 1
+	else
+		ubus call network.interface.oec_home up >/dev/null || return 1
+	fi
+	/etc/init.d/dnsmasq start && /etc/init.d/odhcpd start && fw4 reload
+}
+
+if [ "$1" = list ]; then
+	echo '{"read":{},"apply":{"mode":"str","ip":"str","mask":"str","gateway":"str","dns":"str","start":"str","end":"str","revision":"str"}}'
+	exit 0
+fi
+if [ "$1" = activate ]; then
+	sleep 8
+	if ! activate "$2"; then
+		logger -t oec-mode 'Network apply failed, restoring previous configuration'
+		cp "$3/network" /etc/config/network && cp "$3/dhcp" /etc/config/dhcp &&
+			activate "$(get network.lan.oec_mode)"
+	fi
+	rm -rf "$3"
+	exit
+fi
+[ "$1" = call ] || exit 1
+mode=$(get network.lan.oec_mode)
+case "$2" in
+	read)
+		interface=lan
+		[ "$mode" = router ] || interface=oec_home
+		current=$(ubus call "network.interface.$interface" status | jsonfilter -e '@["ipv4-address"][0].address')
+		jq -nc --arg mode "$mode" --arg current "$current" --arg revision "$(revision)" \
+			--arg ip "$(get network.lan.ipaddr)" --arg mask "$(get network.lan.netmask)" \
+			--arg start "$(get dhcp.lan.start)" --arg limit "$(get dhcp.lan.limit)" \
+			--arg sip "$(get network.oec_home.oec_static_ip)" --arg smask "$(get network.oec_home.oec_static_mask)" \
+			--arg gw "$(get network.oec_home.oec_static_gateway)" --arg dns "$(get network.oec_home.oec_static_dns)" \
+			'{mode:$mode,current:$current,revision:$revision,router:{ip:$ip,mask:$mask,start:$start,limit:$limit},
+			  static:{ip:$sip,mask:$smask,gateway:$gw,dns:$dns}}' |
+			jq -c --arg action read -f "$filter"
+		exit ;;
+	apply) ;;
+	*) fail '未知操作。' ;;
+esac
+
+request=$(cat)
+plan=$(printf '%s' "$request" | jq -ce --arg action apply -f "$filter" 2>&1) ||
+	fail "$(printf '%s\n' "$plan" | sed 's/^jq: error (at [^)]*): //')"
+exec 9>/var/lock/oec-mode.lock
+flock -n 9 || fail '上一次切换正在进行，请稍后再试。'
+[ "$(printf '%s' "$request" | jq -r '.revision')" = "$(revision)" ] ||
+	fail '网络设置已变更，请刷新页面后重试。'
+json_load "$plan" || fail '无法读取网络参数。'
+json_get_vars mode ip mask gateway dns start limit
+work=$(mktemp -d /tmp/oec-mode.XXXXXX) || fail '无法创建临时配置。'
+mkdir "$work/delta" && cp /etc/config/network /etc/config/dhcp "$work/" || fail '无法备份当前配置。'
+cfg() { uci -q -P "$work/delta" "$@"; }
+# Stage every change before committing. The mode and all interface autostart
+# flags live in the same network package, including after a power cycle.
+(
+	set -e
+	router=0
+	home=1
+	if [ "$mode" = router ]; then
+		router=1
+		home=0
+		cfg set "network.lan.ipaddr=$ip"
+		cfg set "network.lan.netmask=$mask"
+		cfg set network.lan.proto=static
+		cfg set "dhcp.lan.start=$start"
+		cfg set "dhcp.lan.limit=$limit"
+	elif [ "$mode" = static ]; then
+		cfg set network.oec_home.proto=static
+		cfg set "network.oec_home.ipaddr=$ip"
+		cfg set "network.oec_home.netmask=$mask"
+		cfg set "network.oec_home.gateway=$gateway"
+		cfg set "network.oec_home.oec_static_ip=$ip"
+		cfg set "network.oec_home.oec_static_mask=$mask"
+		cfg set "network.oec_home.oec_static_gateway=$gateway"
+		cfg set "network.oec_home.oec_static_dns=$dns"
+		cfg delete network.oec_home.dns || :
+		for server in ${dns:-$gateway}; do cfg add_list "network.oec_home.dns=$server"; done
+	else
+		cfg set network.oec_home.proto=dhcp
+		for key in ipaddr netmask gateway dns; do cfg delete "network.oec_home.$key" || :; done
+	fi
+	cfg set "network.lan.oec_mode=$mode"
+	cfg set "network.lan.auto=$router"
+	cfg set "network.wan.auto=$router"
+	if [ -n "$(get network.wan6)" ]; then cfg set "network.wan6.auto=$router"; fi
+	cfg set "network.oec_home.auto=$home"
+	cfg set "dhcp.lan.ignore=$home"
+	cfg commit dhcp
+	cfg commit network
+) || {
+	cp "$work/dhcp" /etc/config/dhcp && cp "$work/network" /etc/config/network
+	rm -rf "$work"
+	fail '保存失败，已尝试恢复原配置。'
+}
+# The worker inherits the lock. Send the reply while the current IP still works.
+"$0" activate "$mode" "$work" </dev/null >/tmp/oec-mode-apply.log 2>&1 &
+jq -nc --arg mode "$mode" --arg address "$ip" '{accepted:true,mode:$mode,address:$address}'

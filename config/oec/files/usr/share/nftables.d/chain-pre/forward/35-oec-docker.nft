@@ -1,0 +1,5 @@
+# Docker's own bridge rules also run and enforce port publishing and isolation.
+iifgroup 1667 oifgroup 1667 accept
+iifgroup 1667 jump accept_to_wan
+iifgroup 1667 jump accept_to_home
+iifgroup 1667 jump accept_to_lan

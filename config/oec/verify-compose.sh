@@ -10,6 +10,16 @@ work=$(mktemp -d)
 root="$work/root"
 loop=
 cleanup() {
+    if [[ $? != 0 && -d "$root/tmp" ]]; then
+        chroot "$root" logread | tail -100 || true
+        tail -60 "$root/tmp/procd.log" 2>/dev/null || true
+        tail -50 "$root/tmp/oec-mode-apply.log" 2>/dev/null || true
+        ip -brief addr
+        ip route
+        chroot "$root" ubus call network.interface dump || true
+        chroot "$root" nft list ruleset > "$work/ruleset" 2>/dev/null || true
+        grep -E 'hook forward|iifgroup|oifgroup|oec|br-lan|docker0|br-[[:xdigit:]]{12}' "$work/ruleset" | tail -70 || true
+    fi
     if mountpoint -q "$root"; then umount -R "$root" || umount -l "$root"; fi
     if [[ -n "$loop" ]]; then losetup -d "$loop"; fi
     rm -rf "$work"
@@ -26,6 +36,10 @@ mount -t sysfs sysfs "$root/sys"
 mount --bind /sys/fs/cgroup "$root/sys/fs/cgroup"
 mount -t tmpfs tmpfs "$root/tmp"
 
+source config/oec/verify-network.sh
+start_network_lab
+exercise_wired_roles
+
 chroot "$root" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root /bin/sh -e <<'GUEST'
 mkdir -p /var/run/ubus /var/lock /tmp/probe/bin /tmp/probe/lib /tmp/probe/tmp
 diagnostics() {
@@ -36,30 +50,18 @@ diagnostics() {
 			[ ! -f "$log" ] || tail -30 "$log"
 		done
 	fi
-	[ -z "$dockerd_pid" ] || kill "$dockerd_pid" 2>/dev/null
-	[ -z "$dockerd_pid" ] || wait "$dockerd_pid" 2>/dev/null
 	[ -z "$http_pid" ] || kill "$http_pid" 2>/dev/null
 	[ -z "$rpcd_pid" ] || kill "$rpcd_pid" 2>/dev/null
-	[ -z "$ubusd_pid" ] || kill "$ubusd_pid" 2>/dev/null
 	exit "$status"
 }
 trap diagnostics EXIT
-ubusd -s /var/run/ubus/ubus.sock >/tmp/ubusd.log 2>&1 &
-ubusd_pid=$!
-for i in $(seq 1 15); do [ -S /var/run/ubus/ubus.sock ] && break; sleep 1; done
 # Configure a one-use login on the disposable filesystem only.
-password=$(cat /proc/sys/kernel/random/uuid)
-uci set "rpcd.@login[0].password=$(uhttpd -m "$password")"
-uci commit rpcd
-rpcd -s /var/run/ubus/ubus.sock >/tmp/rpcd.log 2>&1 &
-rpcd_pid=$!
+password=$(cat /tmp/ci-password)
 for i in $(seq 1 25); do
 	ubus list oecwrt.compose 2>/dev/null | grep -Fxq oecwrt.compose && break
 	sleep 1
 done
 ubus -v list oecwrt.compose | grep -F '"deploy"'
-uhttpd -f -h /www -x /cgi-bin -u /ubus -p 127.0.0.1:8081 >/tmp/uhttpd.log 2>&1 &
-http_pid=$!
 base=http://127.0.0.1:8081
 page="$base/cgi-bin/luci/admin/services/dockerman/compose"
 curl -sS --retry 5 --retry-connrefused "$page" -o /tmp/unauth.html
@@ -73,20 +75,10 @@ curl -fsS "$base/luci-static/resources/view/dockerman/compose.js" | cmp - /www/l
 echo 'Authenticated LuCI route loaded the embedded DockerMan Compose view'
 [ -L /etc/rc.d/S99dockerd ]
 [ "$(uci -q get dockerd.globals.data_root)" = /opt/docker/ ]
-(
-	set +e
-	. /lib/functions.sh
-	extra_command() { :; }
-	. /etc/init.d/dockerd
-	# The chroot has no router netifd instance; there is no physical WAN to filter.
-	process_config
-	test -s "$DOCKERD_CONF"
-)
-dockerd --config-file=/tmp/dockerd/daemon.json >/tmp/dockerd.log 2>&1 &
-dockerd_pid=$!
+/etc/init.d/dockerd boot
 attempt=0
 until docker info >/dev/null 2>&1; do
-	kill -0 "$dockerd_pid" && [ "$attempt" -lt 45 ] || exit 1
+	[ "$attempt" -lt 45 ] || exit 1
 	attempt=$((attempt + 1))
 	sleep 1
 done
@@ -94,14 +86,21 @@ docker version --format 'ARM64 Docker server {{.Server.Version}}, client {{.Clie
 docker compose version
 data_root=$(docker info --format '{{.DockerRootDir}}')
 [ "${data_root%/}" = /opt/docker ]
+jq -e '.iptables and .["ip-forward-no-drop"]' /tmp/dockerd/daemon.json
+iptables --version | grep -F nf_tables
 
 # Import a local ARM64 image so registry availability cannot affect this deployment.
-cp /bin/busybox /tmp/probe/bin/
+mkdir -p /tmp/probe/www
+echo oec-compose > /tmp/probe/www/index.html
 ln -s busybox /tmp/probe/bin/sh
 cp -L /lib/ld-musl-aarch64.so.1 /tmp/probe/lib/
-for lib in $(/lib/ld-musl-aarch64.so.1 --list /bin/busybox | awk '$2 == "=>" && $3 ~ /^\// { print $3 }'); do
-	mkdir -p "/tmp/probe${lib%/*}"
-	cp -L "$lib" "/tmp/probe$lib"
+for binary in /bin/busybox /usr/bin/curl /usr/sbin/uhttpd; do
+	mkdir -p "/tmp/probe${binary%/*}"
+	cp -L "$binary" "/tmp/probe$binary"
+	for lib in $(/lib/ld-musl-aarch64.so.1 --list "$binary" | awk '$2 == "=>" && $3 ~ /^\// { print $3 }'); do
+		mkdir -p "/tmp/probe${lib%/*}"
+		cp -L "$lib" "/tmp/probe$lib"
+	done
 done
 tar -C /tmp/probe -cf /tmp/probe.tar .
 docker import /tmp/probe.tar oecwrt-smoke:local
@@ -110,7 +109,9 @@ services:
   probe:
     image: oecwrt-smoke:local
     pull_policy: never
-    command: ["/bin/busybox", "sleep", "300"]
+    command: ["/usr/sbin/uhttpd", "-f", "-p", "0.0.0.0:8080", "-h", "/www"]
+    ports:
+      - "18080:8080"
 YAML
 
 panel() {
@@ -154,3 +155,5 @@ run_job deploy
 [ "$(docker inspect --format '{{.State.Running}}' "$container")" = true ]
 printf 'Verified ARM64 Docker, data root %s, Compose YAML save/read, validation, deploy, status, stop and restart.\n' "$data_root"
 GUEST
+
+verify_container_paths

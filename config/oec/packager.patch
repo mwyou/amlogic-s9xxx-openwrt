@@ -30,7 +30,7 @@
 
      # 03. For /lib/modules/${kernel_name}
      tar -mxzf ${kernel_modules} -C ${tag_rootfs}/lib/modules
-@@ -1072,6 +1076,26 @@
+@@ -1072,6 +1076,30 @@
 
      # Add directory
      mkdir -p .reserved boot run
@@ -54,6 +54,10 @@
 +    # Honor an explicitly saved all-zero RGB mix as well as nonzero colors.
 +    sed -i '/# Check if any color is configured/a\
 +        [ "$sysfs" = "oec:rgb:status" ] && [ -n "$(config_get "$cfg" color_red)" ] && write=1' etc/init.d/led
++
++    # Keep Docker from changing the router's IPv4 forwarding policy to DROP.
++    sed -i '/json_add_boolean "iptables"/a\
++	json_add_boolean "ip-forward-no-drop" 1' etc/init.d/dockerd
 
      # Set default IP address
      [[ "${openwrt_ip}" != "192.168.1.1" && -f "bin/config_generate" ]] && {

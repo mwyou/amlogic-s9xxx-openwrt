@@ -1,0 +1,7 @@
+{
+	"oecwrt-mode": {
+		"description": "View and apply OECWRT routing profiles",
+		"read": { "ubus": { "oecwrt.mode": [ "read" ] } },
+		"write": { "ubus": { "oecwrt.mode": [ "apply" ] } }
+	}
+}
