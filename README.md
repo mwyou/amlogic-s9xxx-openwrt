@@ -14,8 +14,8 @@ OECWRT 基于 ImmortalWrt 25.12.2，适用于 RK3566、原装 eMMC 的网心云 
 
 点击 **保存并应用** 后有 8 秒换线。旁路模式关闭 OEC 的下游 DHCP 和 IPv6 路由通告。需要经 OEC 转发的设备可以单独将 IPv4 网关设为 OEC 的管理地址。
 
-- 系统名称和默认主机名为 `OECWRT`，硬件型号为 `OEC`。默认 LuCI 主题 `apioai-wrt-ui` 使用淡粉色和本地登录壁纸 `wallhaven-e8r75w.png`。电脑显示侧栏，手机显示底部导航。「全部菜单」可访问已授权的 LuCI 页面。「外观设置」可切换深浅色或降低透明度，偏好保存在当前浏览器。系统设置中也可以选回 Argon。
-- 状态总览把管理地址、工作模式和运行时间与 CPU、内存、系统存储放在同一张卡片。网络接口显示当前 IPv4、上游网关和 DNS。主路由开启 DHCP 后可直接查看下游 IPv4 租约。流量图按当前上游接口统计最近 1、6 或 24 小时的平均收发速率。每分钟的样本保存在路由器内存，重启后重新累计，断连时段留空。
+- 系统名称和默认主机名为 `OECWRT`，硬件型号为 `OEC`。默认 LuCI 主题 `apioai-wrt-ui` 使用独立的淡粉色样式和本地登录壁纸 `wallhaven-e8r75w.png`。电脑侧栏和手机顶部导航列出所有授权分组和二级入口。插件子页在右侧页签中切换，页标题固定，正文独立滚动。「外观设置」可切换深浅色或降低透明度，偏好保存在当前浏览器。OECWRT 直接使用主题仓库发布并校验过的 APK，系统设置中也可以选回 Argon。[独立主题与安装包](https://github.com/mwyou/apioai-wrt-ui/releases)
+- 状态总览集中显示管理地址、工作模式、运行时间、CPU、固件、内存、存储分区、物理端口、上游网络、UPnP 映射和 DHCPv4／DHCPv6 租约。桌面上设备与存储、内存与端口、上游网络与 UPnP 分别同排等高。端口和上游接口在卡片内居中，超过宽度时左右滑动，UPnP 映射列表上下滚动。流量图可切换最近 1、6 或 24 小时，样本每分钟保存在内存里，重启后重新累计。
 - 系统启动后，前面板 RGB 灯以浅色主题的淡粉色为目标常亮。打开 **系统 → LED 配置 → OEC front RGB → 编辑**，可调整红、绿、蓝三路强度（0–255）。默认值为 255、137、143。灯珠和面罩会影响实际色调。
 
 固件预装 Samba、DiskMan、OpenClash（含 Mihomo）、EasyTier、UPnP、WOL Ultra、Cloudflared、ttyd、FileBrowser Go、Docker、Compose、DockerMan 和晶晨宝盒。[预装软件配置](config/oec/packages.txt)

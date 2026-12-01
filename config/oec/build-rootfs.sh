@@ -22,18 +22,12 @@ fetch "https://downloads.immortalwrt.org/releases/$version/targets/armsr/armv8/$
 tar --zstd -xf "$scratch/$ib" -C "$builder" --strip-components=1
 mkdir -p "$builder/packages" "$builder/files/etc/openclash/core"
 
-# Package the native LuCI theme and its small tmpfs traffic sampler.
+# Install the same architecture-independent theme distributed by its upstream.
 theme=luci-theme-apioai-wrt-ui
-theme_version=1.1.0-r1
-cp -a "$profile/$theme" "$scratch/theme"
-chmod 755 "$scratch/theme/etc/init.d/apioai-traffic" "$scratch/theme/usr/libexec/apioai-traffic" \
-    "$scratch/theme/etc/uci-defaults/90-apioai-wrt-ui"
-mkdir -p "$scratch/theme/etc/rc.d"
-ln -s ../init.d/apioai-traffic "$scratch/theme/etc/rc.d/S98apioai-traffic"
-"$builder/staging_dir/host/bin/apk" mkpkg --files "$scratch/theme" \
-    --info "name:$theme" --info "version:$theme_version" --info arch:noarch \
-    --info license:GPL-2.0-only --info 'description:OECWRT liquid glass LuCI theme' \
-    --info 'depends:luci-base luci-theme-argon' --output "$builder/packages/$theme-$theme_version.apk"
+theme_version=1.2.9-r1
+theme_apk="$theme-$theme_version.apk"
+fetch "https://github.com/mwyou/apioai-wrt-ui/releases/download/v${theme_version%-r*}/$theme_apk" \
+    "$builder/packages/$theme_apk" 7264ecb8a114ffbfda852a4e3c89a948c7fd1835e19980e5cdc0ab5afc7129e6
 
 # The official luci-light collection hard-depends on Bootstrap. Supply the same
 # web server, protocols and admin modules with Argon so luci-ssl and the distro

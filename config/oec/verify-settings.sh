@@ -16,6 +16,7 @@ wallpaper_dir=/www/luci-static/argon/background
 wallpaper=wallhaven-e8r75w.png
 [[ $(find "$root$wallpaper_dir" -maxdepth 1 -iregex '.*\.\(jpe?g\|png\|gif\|webp\|mp4\|webm\)' -printf '%f\n') == "$wallpaper" ]]
 cmp "config/oec/files$wallpaper_dir/$wallpaper" "$root$wallpaper_dir/$wallpaper"
+cmp "$root/www/luci-static/apioai-wrt-ui/login-background.png" "$root$wallpaper_dir/$wallpaper"
 printf 'Verified local Argon login background: %s\n' "$wallpaper"
 
 board="$root/etc/board.d/99-oec-network"

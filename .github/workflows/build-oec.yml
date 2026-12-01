@@ -76,6 +76,8 @@ jobs:
           [[ $(wc -l < "$RUNNER_TEMP/oec-board") == 1 ]]
           install -m 0644 "$RUNNER_TEMP/oec-board" "$common/etc/model_database.conf"
           cp -a ../config/oec/files/. "$common/"
+          mkdir -p "$common/www/luci-static/apioai-wrt-ui"
+          ln -sf ../argon/background/wallhaven-e8r75w.png "$common/www/luci-static/apioai-wrt-ui/login-background.png"
           sed -i "s|https://github.com/ophub/amlogic-s9xxx-openwrt|https://github.com/$GITHUB_REPOSITORY|;s|_openwrt_main_|OEC_ImmortalWrt_|" "$common/etc/config/amlogic"
           sudo ./remake -b wxy-oect -r ophub/kernel -k "$OEC_KERNEL" -a false -n "$GITHUB_REPOSITORY_OWNER"
 
@@ -87,7 +89,8 @@ jobs:
           sudo bash config/oec/verify-image.sh "${images[0]}" "$OEC_KERNEL"
           sudo mv -- "${images[0]}" results/
           sudo chown -R "$(id -u):$(id -g)" results
-          (cd results && sha256sum *.img.gz OECWRT-LuCI-events-cpu.tar.gz packages.json usb-net-drivers.txt > SHA256SUMS)
+          cp oec-imagebuilder/packages/luci-theme-apioai-wrt-ui-*.apk results/
+          (cd results && sha256sum *.img.gz *.apk OECWRT-LuCI-events-cpu.tar.gz packages.json usb-net-drivers.txt > SHA256SUMS)
 
       - uses: actions/upload-artifact@v7
         with:
@@ -144,10 +147,12 @@ jobs:
           mkdir release
           mv results/oec-release-*/*.img.gz release/
           cp results/oec-release-6.1/{packages.json,usb-net-drivers.txt,OECWRT-LuCI-events-cpu.tar.gz} release/
+          cp results/oec-release-6.1/luci-theme-apioai-wrt-ui-*.apk release/
           cp results/oec-release-6.12/packages.json release/packages-6.12.json
           cp results/oec-release-6.12/usb-net-drivers.txt release/usb-net-drivers-6.12.txt
-          (cd release && sha256sum *.img.gz *.tar.gz *.json *.txt > SHA256SUMS)
+          (cd release && sha256sum *.img.gz *.apk *.tar.gz *.json *.txt > SHA256SUMS)
+          theme_version=$(jq -er '.[] | select(.name == "luci-theme-apioai-wrt-ui") | .version' release/packages.json)
           tag="OEC_ImmortalWrt_25.12.2_${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
           gh release create "$tag" release/* --target "$GITHUB_SHA" \
             --title "OECWRT · ImmortalWrt 25.12.2 · RK35xx 6.1 / 6.12 · #${GITHUB_RUN_NUMBER}" \
-            --notes "适用于原装 eMMC 的网心云 OEC。两份镜像均默认使用 apioai-wrt-ui 液态玻璃主题，内置淡粉色外观和本地登录壁纸。首次开机默认主路由，有线管理地址 192.168.1.1。通过「全部菜单」可打开所有 LuCI 插件，包括 Docker 编排。packages.json 和 usb-net-drivers.txt 对应 6.1，带 -6.12 的清单对应 6.12。两份镜像均已在 ARM64 虚拟网络验证 LuCI 登录、网络模式、Docker 与 fw4。"
+            --notes "适用于原装 eMMC 的网心云 OEC。两份镜像默认使用独立主题 apioai-wrt-ui $theme_version，内置淡粉色外观和本地登录壁纸。系统明细已合并到状态总览。侧栏直接列出分组和二级入口，Docker 编排等子页在右侧页签中打开。已安装 OECWRT 的设备也可以单独升级主题 APK。首次开机默认主路由，有线管理地址 192.168.1.1。packages.json 和 usb-net-drivers.txt 对应 6.1，带 -6.12 的清单对应 6.12。两份镜像均已在 ARM64 虚拟网络验证 LuCI 登录、网络模式、Docker 与 fw4。"

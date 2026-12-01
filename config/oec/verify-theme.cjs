@@ -19,9 +19,10 @@ const base = 'http://127.0.0.1:8081/cgi-bin/luci/';
         page.on('pageerror', (e) => errors.push(e.message));
         await page.goto(base + 'admin/status/overview');
         assert.equal(await page.locator('body.ag-auth').count(), 1);
+        assert.equal(await page.locator('link[rel=stylesheet][href*="/argon/"]').count(), 0);
         const wallpaperLoaded = await page.evaluate(async () => {
             const background = getComputedStyle(document.body, '::before').backgroundImage;
-            const url = background.match(/url\("([^"]+\/wallhaven-e8r75w\.png)"\)/)?.[1];
+            const url = background.match(/url\("([^"]+\/apioai-wrt-ui\/login-background\.png)"\)/)?.[1];
             if (!url) return false;
             const image = new Image();
             image.src = url;
@@ -29,14 +30,23 @@ const base = 'http://127.0.0.1:8081/cgi-bin/luci/';
             return image.naturalWidth > 0;
         });
         assert.ok(wallpaperLoaded, 'Login wallpaper must load from the firmware');
+        assert.ok(await page.locator('.ag-login img').evaluate(async img => { await img.decode(); return img.naturalWidth > 0; }));
+        const loginPassword = page.locator('[name=luci_password]');
+        await loginPassword.focus();
+        assert.deepEqual(await loginPassword.evaluate(el => [
+            getComputedStyle(el.closest('label')).outlineStyle, getComputedStyle(el).outlineStyle
+        ]), ['none', 'solid']);
         if (shots) await page.screenshot({ path: path.join(shots, 'login.png') });
         await page.locator('[name=luci_username]').fill('root');
         await page.locator('[name=luci_password]').fill(password);
         await page.locator('form button[type=submit]').click();
         const dashboard = page.locator('#ag-dashboard');
-        await dashboard.getByText('192.168.1.1', { exact: true }).waitFor();
+        await dashboard.locator('.ag-hero-facts').getByText('192.168.1.1', { exact: true }).waitFor();
         assert.equal(await page.locator('.ag-heading h1').innerText(), '状态总览');
         const sidebar = page.locator('.ag-sidebar');
+        await sidebar.locator('.ag-nav-group h2').first().waitFor();
+        assert.deepEqual(await sidebar.evaluate(el => ['.ag-nav-group h2', '.ag-nav-group li > a'].map(selector =>
+            getComputedStyle(el.querySelector(selector)).fontSize)), ['16px', '15px']);
         const edges = await sidebar.evaluate((el) => {
             const rect = el.getBoundingClientRect();
             return [rect.top, innerHeight - rect.bottom];
@@ -45,7 +55,32 @@ const base = 'http://127.0.0.1:8081/cgi-bin/luci/';
         assert.equal(await sidebar.getByText('apioai-wrt-ui', { exact: true }).count(), 0);
         await dashboard.getByText('下游 DHCP 已启用').waitFor();
         await dashboard.locator('.ag-hero .ag-resource-list meter').first().waitFor();
-        await dashboard.locator('.ag-lease-table').getByText(process.env.OEC_TEST_LEASE, { exact: true }).waitFor();
+        await dashboard.locator('#status_leases').getByText(process.env.OEC_TEST_LEASE, { exact: true }).waitFor();
+        await dashboard.locator('[data-module="10_system"] .table').waitFor();
+        assert.ok(await dashboard.evaluate(el => {
+            const heading = document.querySelector('.ag-heading');
+            const fadeEnd = heading.getBoundingClientRect().bottom - parseFloat(getComputedStyle(heading, '::before').bottom);
+            return el.getBoundingClientRect().top >= fadeEnd + 6;
+        }));
+        assert.equal(await page.getByRole('link', { name: '系统详情', exact: true }).count(), 0);
+        await dashboard.locator('[data-module="30_network"] .ag-status-strip').waitFor();
+        await dashboard.locator('[data-module="80_upnp"] .ag-status-body').waitFor();
+        const overview = await dashboard.evaluate(el => {
+            const panel = id => el.querySelector('[data-module="' + id + '"]');
+            const rect = node => node.getBoundingClientRect();
+            const sameRow = (left, right) => {
+                const a = rect(left), b = rect(right);
+                return a.left < b.left && Math.abs(a.width - b.width) <= 1 &&
+                    Math.abs(a.top - b.top) <= 1 && Math.abs(a.bottom - b.bottom) <= 1;
+            };
+            const net = panel('30_network'), upnp = panel('80_upnp'), lease = panel('40_dhcp');
+            const first = el.querySelector('.ag-overview-grid > :first-child');
+            const second = el.querySelector('.ag-overview-grid > :nth-child(2)');
+            return sameRow(panel('10_system'), panel('25_storage')) && sameRow(net, upnp) &&
+                Math.abs(rect(first).left - rect(net).left) <= 1 && Math.abs(rect(second).left - rect(upnp).left) <= 1 &&
+                rect(lease).top > rect(upnp).bottom && Math.abs(rect(lease).width - rect(el).width) <= 1;
+        });
+        assert.ok(overview, 'Status cards share columns, row heights and a full-width lease list');
         await page.locator('#ag-nav a[href$="/admin/network/network"]').waitFor();
         await page.getByRole('button', { name: '6 小时', exact: true }).click();
         assert.equal(
@@ -53,17 +88,64 @@ const base = 'http://127.0.0.1:8081/cgi-bin/luci/';
             'true'
         );
         await dashboard.getByText(/已采样/).waitFor();
+        const shell = () => page.evaluate(() => ['.ag-sidebar', '.ag-heading', '.ag-content-scroll'].map(selector => {
+            const rect = document.querySelector(selector).getBoundingClientRect();
+            return [rect.left, rect.top, rect.width, rect.height];
+        }));
+        const original = await shell();
+        await page.locator('.ag-content-scroll').evaluate(el => { el.scrollTop = 180; });
+        assert.deepEqual(await shell(), original);
+        assert.ok(await page.locator('.ag-content-scroll').evaluate(el => el.scrollTop > 0 && window.scrollY === 0));
+        assert.ok(await page.locator('.ag-heading').evaluate(el => {
+            const glass = getComputedStyle(el, '::before');
+            return glass.backgroundImage === getComputedStyle(document.body, '::before').backgroundImage &&
+                glass.maskImage.includes('linear-gradient') && glass.backdropFilter.includes('blur');
+        }));
+        await page.evaluate(async () => (await L.require('ui')).changes.displayStatus('notice', E('p', 'Configuration changes applied.')));
+        const notice = page.locator('#modal_overlay > .modal.alert-message');
+        await notice.waitFor();
+        assert.ok(await notice.evaluate(el => {
+            const r = el.getBoundingClientRect();
+            return Math.abs(r.left + r.width / 2 - innerWidth / 2) <= 1 && Math.abs(r.top + r.height / 2 - innerHeight / 2) <= 1;
+        }));
+        await page.evaluate(async () => (await L.require('ui')).changes.displayStatus());
         await dashboard.getByRole('button', { name: /USB WAN/ }).click();
-        await page.locator('#modal_overlay').getByText('usb0', { exact: true }).waitFor();
+        const details = page.locator('#modal_overlay .ag-port-dialog');
+        await details.getByText('usb0', { exact: true }).waitFor();
+        assert.deepEqual(await shell(), original);
+        assert.ok(await details.locator('.ag-port-facts > div').first().evaluate(el =>
+            getComputedStyle(el).display === 'grid' && getComputedStyle(el).gridTemplateColumns.split(' ').length === 2));
+        if (shots) await page.screenshot({ path: path.join(shots, 'port-dialog.png') });
         await page.getByRole('button', { name: '关闭', exact: true }).click();
-        await page.locator('#ag-nav button').click();
-        const menu = page.locator('#ag-menu-dialog');
-        assert.ok(await menu.locator('a[href$="/admin/services/dockerman/compose"]').count());
-        await page.keyboard.press('Escape');
+        assert.deepEqual(await shell(), original);
+        const menu = page.locator('#ag-nav');
+        const dockerman = menu.locator('a[href$="/admin/services/dockerman"]');
+        await dockerman.waitFor({ state: 'visible' });
+        assert.equal(await menu.locator('a[href*="/dockerman/"], a[href*="/easytier/"]').count(), 0);
+        const detailLink = menu.locator('a[href$="/admin/system/startup"]');
+        await detailLink.hover();
+        assert.deepEqual(await detailLink.evaluate(el => {
+            const css = getComputedStyle(el);
+            return [css.outlineStyle, css.textDecorationLine, css.boxShadow];
+        }), ['none', 'none', 'none']);
+        assert.equal(await menu.locator('details, dialog').count(), 0);
+        assert.equal(await menu.locator('[aria-current=page]').count(), 1);
+        const gaps = await dashboard.evaluate(el => {
+            const [hero, middle, details] = Array.from(el.children, e => e.getBoundingClientRect());
+            return [middle.top - hero.bottom, details.top - middle.bottom];
+        });
+        assert.ok(gaps.every(px => px >= 12), 'Dashboard card rows must stay separated');
         if (shots) await page.screenshot({ path: path.join(shots, 'desktop.png') });
         await page.setViewportSize({ width: 390, height: 844 });
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-        assert.ok(await sidebar.evaluate((el) => el.offsetHeight < 90 && innerHeight - el.getBoundingClientRect().bottom < 20));
+        assert.ok(await sidebar.evaluate(el => el.offsetHeight < innerHeight / 2));
+        assert.ok(await menu.locator('.ag-nav-scroll').evaluate(el => el.scrollHeight > el.clientHeight));
+        await menu.locator('.ag-nav-index a[href$="-services"]').click();
+        await dockerman.click();
+        await page.locator('#ag-tabs a[href$="/admin/services/dockerman/compose"]').click();
+        await page.getByRole('textbox', { name: 'Compose YAML' }).waitFor();
+        await menu.locator('a[href$="/admin/status/overview"]').click();
+        await page.locator('#ag-dashboard').waitFor();
         if (shots) await page.screenshot({ path: path.join(shots, 'mobile.png') });
         await page.locator('#ag-nav a[href$="/admin/system/apioai"]').click();
         await page.locator('#ag-look').selectOption('dark');
@@ -71,7 +153,35 @@ const base = 'http://127.0.0.1:8081/cgi-bin/luci/';
         await page.reload();
         assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
         assert.equal(await page.locator('html').getAttribute('data-solid'), 'true');
+        await page.setViewportSize({ width: 1320, height: 820 });
+        await menu.locator('a[href$="/admin/system/startup"]').click();
+        const headerTabs = page.locator('.ag-heading #ag-tabs');
+        await headerTabs.getByRole('button', { name: '启动脚本', exact: true }).waitFor();
+        assert.equal(await page.getByRole('heading', { name: '启动项', exact: true }).count(), 1);
+        await menu.locator('a[href$="/admin/status/routesj"]').click();
+        await headerTabs.getByRole('button', { name: 'IPv6 路由', exact: true }).click();
+        await page.locator('[data-tab=ipv6routing][data-tab-active=true]').waitFor();
+        assert.ok(await headerTabs.evaluate(tabs => {
+            const rail = tabs.getBoundingClientRect(), head = tabs.closest('header').getBoundingClientRect();
+            const title = tabs.closest('header').querySelector('h1').getBoundingClientRect();
+            return Math.abs(rail.height - title.height) <= 1 && Math.abs(rail.left + rail.width / 2 - head.left - head.width / 2) <= 1;
+        }));
+        await menu.locator('a[href$="/admin/network/dhcp"]').click();
+        await page.locator('#cbi-dhcp-host .table').waitFor();
+        assert.ok(await page.locator('#cbi-dhcp-host').evaluate(el =>
+            Math.abs(el.offsetWidth - el.parentElement.clientWidth) <= 1));
+        await menu.locator('a[href$="/admin/network/network"]').click();
+        await headerTabs.getByRole('button', { name: '接口', exact: true }).click();
+        const lan = page.locator('#cbi-network-lan');
+        await lan.waitFor();
+        assert.equal(await lan.evaluate(el => getComputedStyle(el).display), 'grid');
+        assert.equal(await page.locator('link[rel=stylesheet][href*="/argon/"]').count(), 0);
+        await lan.locator('.cbi-button-edit').click();
+        await page.locator('#modal_overlay .modal .cbi-value:visible').first().waitFor();
+        await page.locator('#modal_overlay').getByRole('button', { name: /取消|关闭|Dismiss|Cancel/ }).last().click();
+        if (shots) await page.screenshot({ path: path.join(shots, 'interfaces.png') });
         await page.locator('#ag-nav a[href$="/admin/network/oecmode"]').click();
+        assert.ok(await page.locator('form:has(#oec-mode-role)').evaluate(el => getComputedStyle(el).display === 'grid'));
         await page.locator('#oec-mode-routerIp').fill('192.168.22.1');
         await page.locator('#oec-mode-routerMask').fill('255.255.255.128');
         await page.locator('#oec-mode-start').fill('192.168.22.11');

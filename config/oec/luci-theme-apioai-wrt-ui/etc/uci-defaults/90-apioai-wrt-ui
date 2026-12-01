@@ -1,9 +1,0 @@
-#!/bin/sh
-uci set luci.themes.Apioai_Wrt_UI='/luci-static/apioai-wrt-ui'
-if [ "$(uci -q get luci.main.oec_glass_migrated)" != 1 ]; then
-    case "$(uci -q get luci.main.mediaurlbase)" in
-        ''|/luci-static/bootstrap|/luci-static/argon) uci set luci.main.mediaurlbase='/luci-static/apioai-wrt-ui' ;;
-    esac
-    uci set luci.main.oec_glass_migrated=1
-fi
-uci commit luci

@@ -1,5 +1,0 @@
-{% if (theme == 'apioai-wrt-ui'): %}
-    {% include('view', { view: 'apioai/overview' }) %}
-{% else %}
-    {% include('admin_status/index') %}
-{% endif %}

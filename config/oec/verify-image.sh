@@ -96,8 +96,14 @@ apk="$repo/oec-imagebuilder/staging_dir/host/bin/apk"
 jq -r '.[] | .name' results/packages.json | sort -u > "$work/names"
 [[ $(grep '^luci-theme-' "$work/names" | sort) == $'luci-theme-apioai-wrt-ui\nluci-theme-argon' ]]
 [[ -L "$root/etc/rc.d/S98apioai-traffic" && -x "$root/usr/libexec/apioai-traffic" ]]
-for file in glass.css icons.woff2 appearance.js; do
-    cmp "config/oec/luci-theme-apioai-wrt-ui/www/luci-static/apioai-wrt-ui/$file" "$root/www/luci-static/apioai-wrt-ui/$file"
+theme_pkgs=("$repo"/oec-imagebuilder/packages/luci-theme-apioai-wrt-ui-*.apk)
+[[ ${#theme_pkgs[@]} == 1 ]]
+theme_version=$(jq -er '.[] | select(.name == "luci-theme-apioai-wrt-ui") | .version' results/packages.json)
+[[ ${theme_pkgs[0]##*/} == "luci-theme-apioai-wrt-ui-$theme_version.apk" ]]
+mkdir "$work/theme"
+"$apk" extract --allow-untrusted --no-chown --destination "$work/theme" "${theme_pkgs[0]}"
+for file in glass.css luci.css icons.css icons.woff2 appearance.js APIOAI-square.png; do
+    cmp "$work/theme/www/luci-static/apioai-wrt-ui/$file" "$root/www/luci-static/apioai-wrt-ui/$file"
 done
 [[ -d "$root/www/luci-static/argon" && ! -e "$root/www/luci-static/bootstrap" ]]
 bash config/oec/verify-settings.sh "$root" "$work"
