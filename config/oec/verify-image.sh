@@ -79,6 +79,32 @@ jq -r '.[] | .name' results/packages.json | sort -u > "$work/names"
 [[ $(grep '^luci-theme-' "$work/names") == luci-theme-argon ]]
 [[ -d "$root/www/luci-static/argon" && ! -e "$root/www/luci-static/bootstrap" ]]
 bash config/oec/verify-settings.sh "$root" "$work"
+# Exercise the legacy notification in the actual packaged LuCI module.
+node - "$root/www/luci-static/resources/view/status/nftables.js" <<'NODE'
+const source = require('fs').readFileSync(process.argv[2], 'utf8');
+const assert = require('assert/strict');
+async function warns(hasLegacyBinary, backend) {
+    const rules = '*filter\n-A FORWARD -j DROP\nCOMMIT\n';
+    const fs = {
+        stat: () => hasLegacyBinary ? Promise.resolve({}) : Promise.reject(new Error('absent')),
+        exec_direct: (path, args) => Promise.resolve(path.endsWith('/nft') ? {} :
+            args?.[0] === '--version' ? 'v1.8.10 ' + backend : rules)
+    };
+    let warned = false;
+    const module = new Function('view', 'fs', 'L', '_', 'ui', 'E', source)(
+        {extend: o => o}, fs, {resolveDefault: (value, fallback) => value.catch(() => fallback)},
+        text => text, {addNotification: () => { warned = true; }}, () => ({}));
+    const [, v4, v6] = await module.load();
+    module.checkLegacyRules(v4, v6);
+    return warned;
+}
+(async () => {
+    assert.equal(await warns(false, '(nf_tables)'), false);
+    assert.equal(await warns(false, '(legacy)'), true);
+    assert.equal(await warns(true, '(nf_tables)'), true);
+    console.log('LuCI distinguishes nft compatibility rules from actual legacy rules');
+})().catch(error => { console.error(error); process.exitCode = 1; });
+NODE
 while read -r name; do
     # ophub replaces the ImageBuilder kernel and modules with the matching RK35xx set.
     case "$name" in ''|'#'*|-*|kmod-*) continue ;; esac

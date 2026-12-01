@@ -27,6 +27,8 @@ OECWRT 基于 ImmortalWrt 25.12.2，适用于 RK3566、原装 eMMC 的网心云 
 
 固件使用 fw4 和 iptables-nft。默认 Docker 桥和 Compose 自动命名的桥可出网，有线侧可以访问已发布端口，USB WAN 默认拦截这些端口的新连接。
 
+LuCI 防火墙状态页会辨认 `iptables-save` 的实际后端。发布测试从 Linux 内核分别读取 IPv4 和 IPv6 的 legacy 表，在启动 Docker、部署容器、重载 fw4 和切换旁路后检查规则和默认策略。
+
 ## 下载与构建
 
 从 [Releases](https://github.com/mwyou/amlogic-s9xxx-openwrt/releases) 下载 OEC 的 `.img.gz`。使用同一版本的 `SHA256SUMS` 校验镜像，`packages.json` 和 `usb-net-drivers.txt` 分别列出成品的软件包和可按 USB 设备 ID 匹配的网络模块。
