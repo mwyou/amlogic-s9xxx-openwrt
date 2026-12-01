@@ -1,0 +1,11 @@
+#!/bin/bash
+# Keep zero-filled sectors sparse so the complete upgrade fits on MMC_SHARED.
+set -euo pipefail
+src=$1
+[[ $src == *.img.gz && -f $src ]]
+dst=${src%.gz}
+tmp=$(mktemp "${dst}.XXXXXX")
+trap 'rm -f -- "$tmp"' EXIT
+gzip -dc -- "$src" | dd of="$tmp" bs=1M iflag=fullblock conv=sparse,fsync status=none
+mv -f -- "$tmp" "$dst"
+rm -f -- "$src"

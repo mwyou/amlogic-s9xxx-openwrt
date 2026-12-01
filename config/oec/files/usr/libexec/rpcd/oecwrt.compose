@@ -1,7 +1,7 @@
 #!/bin/sh
 . /usr/share/libubox/jshn.sh
 umask 077
-projects=/opt/compose
+projects=./compose
 jobs=/tmp/oecwrt-compose
 
 valid_project() {
@@ -35,8 +35,9 @@ digest() {
 compose() (
 	config=$1
 	shift
+	config=$(readlink -f "$config") || exit 1
 	cd "$directory" || exit 1
-	docker compose --ansi never --progress quiet --project-directory "$directory" \
+	docker compose --ansi never --progress quiet --project-directory "$PWD" \
 		--project-name "$project" -f "$config" "$@"
 )
 
@@ -56,6 +57,7 @@ if [ "$1" = worker ]; then
 	project=$2
 	operation=$3
 	valid_project "$project" || exit 1
+	cd /mnt/oec-sata && /usr/libexec/oec-docker-storage ready || exit 1
 	directory="$projects/$project"
 	job="$jobs/$project"
 	file=$(compose_file "$directory")
@@ -76,7 +78,19 @@ json_get_var yaml yaml
 json_get_var revision revision
 json_init
 
+# Keep a working directory on the SATA filesystem throughout this operation.
+if ! cd /mnt/oec-sata 2>/dev/null || ! /usr/libexec/oec-docker-storage ready; then
+	if [ "$method" = projects ]; then
+		json_add_array projects; json_close_array
+		json_add_boolean storage_ready 0
+		json_dump
+		exit 0
+	fi
+	fail '请先将可写的 SATA 硬盘接到 OEC 并挂载。'
+fi
+
 if [ "$method" = projects ]; then
+	json_add_boolean storage_ready 1
 	json_add_array projects
 	for directory in "$projects"/*; do
 		[ -d "$directory" ] && [ ! -L "$directory" ] || continue

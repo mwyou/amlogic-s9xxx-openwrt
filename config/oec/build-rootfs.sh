@@ -24,20 +24,19 @@ mkdir -p "$builder/packages" "$builder/files/etc/openclash/core"
 
 # Install the same architecture-independent theme distributed by its upstream.
 theme=luci-theme-apioai-wrt-ui
-theme_version=1.2.9-r1
+theme_version=1.3.1-r1
 theme_apk="$theme-$theme_version.apk"
 fetch "https://github.com/mwyou/apioai-wrt-ui/releases/download/v${theme_version%-r*}/$theme_apk" \
-    "$builder/packages/$theme_apk" 7264ecb8a114ffbfda852a4e3c89a948c7fd1835e19980e5cdc0ab5afc7129e6
+    "$builder/packages/$theme_apk" e5bb8ff7111fefab3d462f4ad1501fd3811c00a64255039ae36b57404b2fc9fa
 
-# The official luci-light collection hard-depends on Bootstrap. Supply the same
-# web server, protocols and admin modules with Argon so luci-ssl and the distro
-# defaults can keep their normal dependency on luci-light.
+# Preserve the LuCI collection's server, protocols and admin modules while
+# depending on the standalone OEC theme.
 "$builder/staging_dir/host/bin/apk" mkpkg \
-    --info name:oec-luci-light --info version:1-r1 --info arch:aarch64_generic \
-    --info license:Apache-2.0 --info 'description:LuCI light with Argon for OEC' \
+    --info name:oec-luci-light --info version:1-r2 --info arch:aarch64_generic \
+    --info license:Apache-2.0 --info 'description:LuCI light with apioai-wrt-ui for OEC' \
     --info provides:luci-light=1 \
-    --info 'depends:luci-mod-admin-full luci-app-firewall luci-proto-ipv6 luci-proto-ppp luci-theme-argon rpcd-mod-rrdns uhttpd uhttpd-mod-ubus' \
-    --output "$builder/packages/oec-luci-light-1-r1.apk"
+    --info 'depends:luci-mod-admin-full luci-app-firewall luci-proto-ipv6 luci-proto-ppp luci-theme-apioai-wrt-ui rpcd-mod-rrdns uhttpd uhttpd-mod-ubus' \
+    --output "$builder/packages/oec-luci-light-1-r2.apk"
 
 # The two out-of-feed LuCI apps follow the same maintainers as mwyou/OpenWRT-CI.
 easy=https://github.com/EasyTier/luci-app-easytier/releases/download/v2.6.4

@@ -1,0 +1,67 @@
+#!/bin/bash
+# Initialize the two remaining GPT partitions on a freshly flashed OEC.
+set -euo pipefail
+
+init_oec_slots() {
+    local disk=$1 prefix=$2 table type number label name start end
+    local sectors a_start a_size b_start shared_start
+    for number in 3 4; do
+        [[ -b "$prefix$number" ]] || continue
+        name=$(blkid -s PARTLABEL -o value "$prefix$number" || :)
+        [[ "$name" == OEC_SLOT_B && $number == 3 || "$name" == OEC_SHARED && $number == 4 ]] || return 0
+    done
+    sectors=$(cat "/sys/class/block/${disk##*/}/size")
+    a_start=$(cat "/sys/class/block/${prefix##*/}2/start")
+    a_size=$(cat "/sys/class/block/${prefix##*/}2/size")
+    b_start=$(( (a_start + a_size + 2047) / 2048 * 2048 ))
+    shared_start=$(( (b_start + a_size + 2047) / 2048 * 2048 ))
+    [[ $(cat "/sys/class/block/${disk##*/}/queue/logical_block_size") == 512 && $a_size -ge 5200000 && $((sectors - shared_start)) -gt 2097152 ]] || return 1
+    # A fresh disk image only contains GPT entries 1 and 2. Recognize our
+    # own GPT names on retry, and leave installations with another layout intact.
+    parted -sf "$disk" print >/dev/null
+    table=$(parted -sm "$disk" unit s print)
+    for number in 3 4; do
+        name=$(awk -F: -v n="$number" '$1 == n {print $6}' <<< "$table")
+        if awk -F: -v n="$number" '$1 == n {found=1} END{exit !found}' <<< "$table"; then
+            [[ "$name" == "OEC_SLOT_B" && $number == 3 || "$name" == "OEC_SHARED" && $number == 4 ]] || return 0
+        fi
+    done
+    for number in 3 4; do
+        if ((number == 3)); then
+            name=OEC_SLOT_B; label=MMC_ROOTFS2; start=$b_start; end="$((shared_start - 1))s"
+        else
+            name=OEC_SHARED; label=MMC_SHARED; start=$shared_start; end=100%
+        fi
+        if ! awk -F: -v n="$number" '$1 == n {found=1} END{exit !found}' <<< "$table"; then
+            # The whole-disk reread may be busy because slot A is mounted.
+            parted -s "$disk" unit s mkpart "$name" btrfs "${start}s" "$end" || :
+        fi
+        table=$(parted -sm "$disk" unit s print)
+        awk -F: -v n="$number" -v s="${start}s" -v label="$name" '$1 == n && $2 == s && $6 == label {ok=1} END {exit !ok}' <<< "$table" || return 1
+        partx -u --nr "$number" "$disk" 2>/dev/null || partx -a --nr "$number" "$disk" 2>/dev/null || :
+        for _ in {1..10}; do [[ -b "$prefix$number" ]] && break; sleep 1; done
+        [[ -b "$prefix$number" && $(cat "/sys/class/block/${prefix##*/}$number/start") == "$start" ]] || return 1
+        type=$(blkid -p -s TYPE -o value "$prefix$number" 2>/dev/null || :)
+        if [[ -z "$type" ]]; then
+            mkfs.btrfs -L "$label" -m single "$prefix$number" >/dev/null || return 1
+        elif [[ $type != btrfs || $(blkid -s LABEL -o value "$prefix$number") != "$label" ]]; then
+            echo "Existing filesystem on $prefix$number, leaving it intact" >&2
+            return 1
+        fi
+    done
+}
+
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+    marker=/root/.todo_rootfs_resize
+    [[ -f $marker && $(cat "$marker") == yes ]] || exit 0
+    rootdev=$(df -P / | awk 'NR==2 {print $1}')
+    [[ $rootdev =~ ^(/dev/mmcblk[0-9]+)p2$ ]] || exit 0
+    disk=${BASH_REMATCH[1]}
+    [[ $(cat "/sys/class/block/${disk##*/}/device/type") == MMC &&
+       $(df -P /boot | awk 'NR==2 {print $1}') == "${disk}p1" ]] || exit 1
+    exec 9>/var/lock/oec-slot-layout
+    flock -n 9 || exit 0
+    init_oec_slots "$disk" "${disk}p"
+    block mount
+    rm -f "$marker"
+fi

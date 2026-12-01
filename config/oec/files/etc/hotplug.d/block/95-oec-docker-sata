@@ -1,0 +1,10 @@
+#!/bin/sh
+case "$DEVPATH" in */fc800000.sata/ata[0-9]*/*) ;; *) exit 0 ;; esac
+case "$ACTION" in
+	add)
+		/etc/init.d/dockerd enabled || exit 0
+		/etc/init.d/dockerd running && exit 0
+		/usr/libexec/oec-docker-storage attach && /etc/init.d/dockerd start ;;
+	remove)
+		/usr/libexec/oec-docker-storage remove "${DEVPATH##*/}" ;;
+esac

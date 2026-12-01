@@ -1,0 +1,31 @@
+--- a/usr/sbin/openwrt-update-rockchip
++++ b/usr/sbin/openwrt-update-rockchip
+@@ -383,7 +383,7 @@
+ elif [ $(ls *.img.gz -l 2>/dev/null | grep "^-" | wc -l) -ge 1 ]; then
+     gz_file=$(ls *.img.gz | head -n 1)
+     echo -e "Update using [ ${gz_file} ] file. Please wait a moment ..."
+-    gzip -df "${gz_file}" 2>/dev/null
++    /usr/libexec/oec-unpack-image "${gz_file}" || error_msg "Could not unpack the firmware onto the shared partition."
+     IMG_NAME=$(ls *.img | head -n 1)
+ elif [ $(ls *.7z -l 2>/dev/null | grep "^-" | wc -l) -ge 1 ]; then
+     gz_file=$(ls *.7z | head -n 1)
+@@ -734,8 +734,6 @@
+ echo "create the first etc snapshot -> .snapshots/etc-000"
+ btrfs subvolume snapshot -r etc .snapshots/etc-000
+ 
+-[ -d ${SHFS}/docker ] || mkdir -p ${SHFS}/docker
+-rm -rf opt/docker && ln -sf ${SHFS}/docker/ opt/docker
+ 
+ if [ -f /mnt/${NEW_ROOT_NAME}/etc/config/AdGuardHome ]; then
+     [ -d ${SHFS}/AdGuardHome/data ] || mkdir -p ${SHFS}/AdGuardHome/data
+@@ -834,10 +832,6 @@
+ 
+ mv ./etc/rc.local ./etc/rc.local.orig
+ cat >"./etc/rc.local" <<EOF
+-if ! ls /etc/rc.d/S??dockerd >/dev/null 2>&1;then
+-    /etc/init.d/dockerd enable
+-    /etc/init.d/dockerd start
+-fi
+ if ! ls /etc/rc.d/S??dockerman >/dev/null 2>&1 && [ -f /etc/init.d/dockerman ];then
+     /etc/init.d/dockerman enable
+     /etc/init.d/dockerman start

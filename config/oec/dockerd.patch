@@ -1,0 +1,38 @@
+--- a/etc/init.d/dockerd
++++ b/etc/init.d/dockerd
+@@ -226,10 +226,25 @@
+ 	[ "${iptables}" -eq "1" ] && config_foreach iptables_add_blocking_rule firewall
+ }
+ 
++# Enforce the persistent location for both UCI and user-supplied daemon JSON.
++oec_process_config() {
++	/usr/libexec/oec-docker-storage attach || return 1
++	process_config
++	local source="$DOCKERD_CONF" scratch
++	scratch=$(mktemp /tmp/oec-dockerd.XXXXXX) || return 1
++	if [ -n "$source" ]; then
++		jq -e 'if type == "object" then .["data-root"] = "/mnt/oec-sata/docker" else error("invalid Docker configuration") end' "$source" > "$scratch" || { rm -f "$scratch"; return 1; }
++	else
++		printf '%s\n' '{"data-root":"/mnt/oec-sata/docker"}' > "$scratch"
++	fi
++	DOCKERD_CONF=/tmp/oec-dockerd.json
++	mv -f "$scratch" "$DOCKERD_CONF"
++}
++
+ start_service() {
+ 	local nofile=$(cat /proc/sys/fs/nr_open)
+ 
+-	process_config
++	oec_process_config || return 1
+ 
+ 	procd_open_instance
+ 	procd_set_param stderr 1
+@@ -243,7 +258,7 @@
+ }
+ 
+ reload_service() {
+-	process_config
++	oec_process_config || return 1
+ 	procd_send_signal dockerd
+ }
+ 

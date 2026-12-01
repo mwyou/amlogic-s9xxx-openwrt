@@ -1,0 +1,54 @@
+#!/bin/sh
+# Pin the native SATA filesystem at a stable path before the engine can write.
+target=/mnt/oec-sata
+message='Docker 需要 OEC 原生 SATA 口上已读写挂载的 ext4、Btrfs 或 XFS 分区。'
+
+sata_mounts() {
+	awk '$3 ~ /^(ext4|btrfs|xfs)$/ && $4 ~ /(^|,)rw(,|$)/ && $1 ~ /^\/dev\// {print $1, $2}' /proc/mounts |
+	while read -r dev mnt; do
+		dev=$(readlink -f "$dev") || continue
+		case "$(readlink -f "/sys/class/block/${dev##*/}")" in
+			*/fc800000.sata/ata[0-9]*/*) printf '%s\n' "$mnt" ;;
+		esac
+	done
+}
+
+ready() {
+	[ ! -L "$target" ] && sata_mounts | grep -Fxq "$target" || return 1
+	local dir
+	for dir in "$target/docker" "$target/compose"; do
+		[ ! -L "$dir" ] && { [ ! -e "$dir" ] || [ -d "$dir" ]; } || return 1
+	done
+	local src
+	src=$(awk -v p="$target" '$2==p {print $1;exit}' /proc/mounts)
+	! awk -v src="$src" -v a="$target/docker" -v b="$target/compose" '($2==a || $2==b) && $1!=src {found=1} END{exit !found}' /proc/mounts
+}
+
+case "$1" in
+	ready) ready; exit $? ;;
+	attach|remove) ;;
+	*) exit 1 ;;
+esac
+exec 9>/var/lock/oec-docker-storage
+flock -x 9 || exit 1
+if [ "$1" = remove ]; then
+	[ -r /tmp/oec-docker-device ] || exit 0
+	IFS= read -r dev < /tmp/oec-docker-device
+	[ "$2" = "$dev" ] || [ "$2" = "${dev%%[0-9]*}" ] || exit 0
+	/etc/init.d/dockerd stop
+	umount "$target" 2>/dev/null || :
+	rm -f /tmp/oec-docker-device
+	exit 0
+fi
+if ! ready; then
+	[ ! -L "$target" ] && ! awk -v p="$target" '$2==p {found=1} END{exit !found}' /proc/mounts || { echo "$message" >&2; exit 1; }
+	mounts=$(sata_mounts)
+	# Multiple candidate partitions require an explicit mount at the stable path.
+	[ -n "$mounts" ] && [ "$(printf '%s\n' "$mounts" | wc -l)" -eq 1 ] || { echo "$message 多个分区时请将所选分区挂载到 $target。" >&2; exit 1; }
+	src=$(printf '%b' "$mounts")
+	mkdir -p "$target" && mount -o bind "$src" "$target" || exit 1
+	ready || { umount "$target"; echo "$message" >&2; exit 1; }
+fi
+src=$(awk -v p="$target" '$2==p {print $1;exit}' /proc/mounts)
+dev=$(readlink -f "$src") || exit 1
+printf '%s\n' "${dev##*/}" > /tmp/oec-docker-device

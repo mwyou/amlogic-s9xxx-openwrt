@@ -30,7 +30,7 @@
 
      # 03. For /lib/modules/${kernel_name}
      tar -mxzf ${kernel_modules} -C ${tag_rootfs}/lib/modules
-@@ -1072,6 +1076,38 @@
+@@ -1072,6 +1076,34 @@
 
      # Add directory
      mkdir -p .reserved boot run
@@ -45,12 +45,6 @@
 +    . ./etc/openwrt_release
 +    printf '\n %s\n\n' "${DISTRIB_DESCRIPTION}" > etc/banner
 +
-+    # Argon's stock login button uses white lettering on both pale accent colors.
-+    sed -i '/^[[:space:]]*:root {$/i\
-+        {% if (primary == "#F4B9BD" && dark_primary == "#F8CECF"): %}\
-+        .login-page .login-container .login-form .cbi-button-apply { color: #3c2935 !important; }\
-+        {% endif %}' usr/share/ucode/luci/template/themes/argon/header_login.ut
-+
 +    # Honor an explicitly saved all-zero RGB mix as well as nonzero colors.
 +    sed -i '/# Check if any color is configured/a\
 +        [ "$sysfs" = "oec:rgb:status" ] && [ -n "$(config_get "$cfg" color_red)" ] && write=1' etc/init.d/led
@@ -58,6 +52,8 @@
 +    # Keep Docker from changing the router's IPv4 forwarding policy to DROP.
 +    sed -i '/json_add_boolean "iptables"/a\
 +	json_add_boolean "ip-forward-no-drop" 1' etc/init.d/dockerd
++    patch --batch --fuzz=0 -p1 < "${current_path}/dockerd.patch" || error_msg "Cannot enforce SATA storage for Docker."
++    patch --batch --fuzz=0 -p1 < "${current_path}/rockchip-update.patch" || error_msg "Cannot configure A/B upgrade staging."
 +
 +    # The LuCI status page falls back to the generic save binary. Check its
 +    # actual backend before treating those rules as legacy xtables rules.

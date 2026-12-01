@@ -79,10 +79,11 @@ start_network_lab() {
         /bin/config_generate
         sh /etc/uci-defaults/12_network-generate-ula
         sh /etc/uci-defaults/15_odhcpd
-        sh /etc/uci-defaults/30_luci-theme-argon
         sh /etc/uci-defaults/90-apioai-wrt-ui
         sh /etc/uci-defaults/99-oec
         test "$(uci get luci.main.mediaurlbase)" = /luci-static/apioai-wrt-ui
+        test "$(uci show luci.themes | grep -c "^luci\.themes\.")" = 1
+        test "$(uci get luci.themes.Apioai_Wrt_UI)" = /luci-static/apioai-wrt-ui
         echo OECWRT > /proc/sys/kernel/hostname
         password=$(cat /proc/sys/kernel/random/uuid)
         umask 077

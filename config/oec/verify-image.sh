@@ -15,9 +15,23 @@ cleanup() {
 }
 trap cleanup EXIT
 mkdir -p "$work/root" "$work/boot" results
-gzip -dc "$image" > "$work/oec.img"
-loop=$(losetup --find --show --partscan --read-only "$work/oec.img")
+cp "$image" "$work/oec.img.gz"
+bash config/oec/files/usr/libexec/oec-unpack-image "$work/oec.img.gz"
+unpacked=$(( $(stat -c %b "$work/oec.img") * 512 ))
+# Reproduce a full flash to the measured original 8 GB eMMC on a temporary disk.
+truncate -s 7818182656 "$work/oec.img"
+loop=$(losetup --find --show --partscan "$work/oec.img")
 udevadm settle
+source config/oec/files/usr/sbin/openwrt-tf
+init_oec_slots "$loop" "${loop}p"
+before=$(blkid -s UUID -o value "${loop}p3")
+init_oec_slots "$loop" "${loop}p"
+[[ -n $before && $(blkid -s UUID -o value "${loop}p3") == "$before" ]]
+a=$(blockdev --getsize64 "${loop}p2"); b=$(blockdev --getsize64 "${loop}p3")
+shared=$(blockdev --getsize64 "${loop}p4")
+(( a >= 2558*1048576 && b >= a && b-a < 1048576 ))
+(( shared > unpacked + $(stat -c %s "$image") + 128*1048576 ))
+printf 'Factory layout: A %d MiB, B %d MiB, shared %d MiB; sparse upgrade uses %d MiB plus download.\n' "$((a/1048576))" "$((b/1048576))" "$((shared/1048576))" "$((unpacked/1048576))"
 mount -o ro,noload "${loop}p1" "$work/boot"
 if ! mount -t btrfs -o ro,rescue=nologreplay "${loop}p2" "$work/root"; then
     blkid "${loop}p2"
@@ -26,6 +40,10 @@ if ! mount -t btrfs -o ro,rescue=nologreplay "${loop}p2" "$work/root"; then
     exit 1
 fi
 root="$work/root"
+for helper in usr/sbin/openwrt-tf usr/libexec/oec-docker-storage usr/libexec/oec-unpack-image; do
+    cmp "config/oec/files/$helper" "$root/$helper"
+    [[ -x "$root/$helper" ]]
+done
 release="$root/etc/flippy-openwrt-release"
 grep -Fx "BOARD='wxy-oect'" "$release"
 grep -Fx "KERNEL_TAGS='rk35xx'" "$release"
@@ -94,7 +112,8 @@ file "$root/etc/openclash/core/clash_meta" | grep -i 'aarch64'
 apk="$repo/oec-imagebuilder/staging_dir/host/bin/apk"
 "$apk" --root "$root" --no-network query --format json --fields name,version --all-matches --installed '*' > results/packages.json
 jq -r '.[] | .name' results/packages.json | sort -u > "$work/names"
-[[ $(grep '^luci-theme-' "$work/names" | sort) == $'luci-theme-apioai-wrt-ui\nluci-theme-argon' ]]
+[[ $(grep '^luci-theme-' "$work/names") == luci-theme-apioai-wrt-ui ]]
+if grep -Eq '^luci-.*argon' "$work/names"; then exit 1; fi
 [[ -L "$root/etc/rc.d/S98apioai-traffic" && -x "$root/usr/libexec/apioai-traffic" ]]
 theme_pkgs=("$repo"/oec-imagebuilder/packages/luci-theme-apioai-wrt-ui-*.apk)
 [[ ${#theme_pkgs[@]} == 1 ]]
@@ -105,7 +124,7 @@ mkdir "$work/theme"
 for file in glass.css luci.css icons.css icons.woff2 appearance.js APIOAI-square.png; do
     cmp "$work/theme/www/luci-static/apioai-wrt-ui/$file" "$root/www/luci-static/apioai-wrt-ui/$file"
 done
-[[ -d "$root/www/luci-static/argon" && ! -e "$root/www/luci-static/bootstrap" ]]
+[[ ! -e "$root/www/luci-static/argon" && ! -e "$root/www/luci-static/bootstrap" ]]
 bash config/oec/verify-settings.sh "$root" "$work"
 # Exercise the legacy notification in the actual packaged LuCI module.
 node - "$root/www/luci-static/resources/view/status/nftables.js" <<'NODE'

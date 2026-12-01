@@ -10,6 +10,7 @@ ip link set lo up
 work=$(mktemp -d)
 root="$work/root"
 loop=
+sata_loop=
 cleanup() {
     if [[ $? != 0 && -d "$root/tmp" ]]; then
         chroot "$root" logread | tail -100 || true
@@ -22,6 +23,7 @@ cleanup() {
         grep -E 'hook forward|iifgroup|oifgroup|oec|br-lan|docker0|br-[[:xdigit:]]{12}' "$work/ruleset" | tail -70 || true
     fi
     if mountpoint -q "$root"; then umount -R "$root" || umount -l "$root"; fi
+    if [[ -n "$sata_loop" ]]; then losetup -d "$sata_loop"; fi
     if [[ -n "$loop" ]]; then losetup -d "$loop"; fi
     rm -rf "$work"
 }
@@ -40,9 +42,33 @@ mount -t tmpfs tmpfs "$root/tmp"
 source config/oec/verify-network.sh
 start_network_lab
 check_legacy 'initial fw4'
+docker_ready() { guest docker info >/dev/null 2>&1; }
+no_docker() {
+    guest /etc/init.d/dockerd start || :
+    if docker_ready; then echo 'Docker started without writable native SATA' >&2; return 1; fi
+    guest /usr/libexec/rpcd/oecwrt.compose call projects <<<'{}' | jq -e '.storage_ready == false and (.projects|length)==0'
+}
+no_docker
+# Only the controller identity is simulated. The mount, filesystem, dockerd
+# and container writes use a separate, real loop-backed ext4 volume.
+truncate -s 850M "$work/sata.img"
+sata_loop=$(losetup -f --show "$work/sata.img")
+mkfs.ext4 -q "$sata_loop"
+mkdir -p "$root/mnt/ci-disk" "$work/class-block"
+cp -a /sys/class/block/. "$work/class-block/"
+mount "$sata_loop" "$root/mnt/ci-disk"
+no_docker
+disk=${sata_loop##*/}
+fixture="$work/class-block/fc800000.sata/ata1/host0/block/$disk"
+mkdir -p "$fixture"
+ln -sfn "fc800000.sata/ata1/host0/block/$disk" "$work/class-block/$disk"
+mount --bind "$work/class-block" "$root/sys/class/block"
+mount -o remount,ro "$root/mnt/ci-disk"
+no_docker
+mount -o remount,rw "$root/mnt/ci-disk"
+guest /usr/libexec/oec-docker-storage attach
 exercise_wired_roles
 guest /etc/init.d/dockerd boot
-docker_ready() { guest docker info >/dev/null 2>&1; }
 await_check 'firmware Docker engine' docker_ready
 check_legacy 'Docker startup'
 
@@ -78,7 +104,7 @@ grep -Fq "instantiateView('dockerman/compose')" /tmp/compose.html
 curl -fsS "$base/luci-static/resources/view/dockerman/compose.js" | cmp - /www/luci-static/resources/view/dockerman/compose.js
 echo 'Authenticated LuCI route loaded the embedded DockerMan Compose view'
 [ -L /etc/rc.d/S99dockerd ]
-[ "$(uci -q get dockerd.globals.data_root)" = /opt/docker/ ]
+[ "$(uci -q get dockerd.globals.data_root)" = /mnt/oec-sata/docker ]
 docker version --format 'ARM64 Docker server {{.Server.Version}}, client {{.Client.Version}}'
 docker compose version
 events_page="$base/cgi-bin/luci/admin/services/dockerman/events"
@@ -93,8 +119,8 @@ event_history() {
 }
 event_history > /tmp/initial-events.ndjson
 data_root=$(docker info --format '{{.DockerRootDir}}')
-[ "${data_root%/}" = /opt/docker ]
-jq -e '.iptables and .["ip-forward-no-drop"]' /tmp/dockerd/daemon.json
+[ "${data_root%/}" = /mnt/oec-sata/docker ]
+jq -e '.iptables and .["ip-forward-no-drop"]' /tmp/oec-dockerd.json
 iptables --version | grep -F nf_tables
 iptables-save --version | grep -F nf_tables
 ip6tables-save --version | grep -F nf_tables
@@ -170,3 +196,8 @@ printf 'Verified ARM64 Docker, data root %s, Compose YAML save/read, validation,
 GUEST
 
 verify_container_paths
+guest env ACTION=remove DEVPATH="/devices/platform/fc800000.sata/ata1/host0/block/$disk" sh /etc/hotplug.d/block/95-oec-docker-sata
+if docker_ready; then echo 'Docker still running after SATA removal' >&2; exit 1; fi
+test -s "$root/mnt/ci-disk/compose/ci-probe/compose.yaml"
+test -d "$root/mnt/ci-disk/docker/containers"
+test ! -e "$root/mnt/oec-sata/docker"

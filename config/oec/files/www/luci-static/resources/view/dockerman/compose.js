@@ -25,6 +25,11 @@ return view.extend({
 	},
 
 	render(data) {
+		if (data.storage_ready === false || data.storage_ready === 0)
+			return E('div', { class: 'cbi-map' }, [
+				E('h2', {}, '编排'),
+				E('p', { class: 'cbi-section-descr' }, '请将硬盘接到 OEC 的 SATA 口并挂载，再启动 Docker。多个分区时，将选用的分区挂载到 /mnt/oec-sata。')
+			]);
 		const project = E('select', { class: 'cbi-input-select', 'aria-label': '编排项目' });
 		const name = E('input', { type: 'text', class: 'cbi-input-text', maxlength: 63,
 			placeholder: '例如 my-app', 'aria-label': '新项目名称' });

@@ -60,11 +60,13 @@ set firewall.oec_home.output='ACCEPT'
 set firewall.oec_home.forward='ACCEPT'
 set firewall.oec_home.masq='1'
 set luci.main.lang='zh_cn'
+set dockerd.globals.data_root='/mnt/oec-sata/docker'
 commit system
 commit network
 commit dhcp
 commit firewall
 commit luci
+commit dockerd
 UCI
 [ "$(uci -q get network.wan6.proto)" != dhcpv6 ] || {
 	uci set network.wan6.device='@wan'
@@ -78,16 +80,13 @@ if [ "$(uci -q get dockerd.firewall.device)" = docker0 ] &&
 	uci commit dockerd
 fi
 
-# Recognize the stock colors saved by a keep-settings upgrade from the previous OEC image.
-if [ "$(uci -q get 'argon.@global[0].primary')" = '#C2185B' ] &&
-   [ "$(uci -q get 'argon.@global[0].dark_primary')" = '#D63384' ]; then
-	uci -q set 'argon.@global[0].primary=#F4B9BD'
-	uci -q set 'argon.@global[0].dark_primary=#F8CECF'
-	if [ "$(uci -q get 'argon.@global[0].online_wallpaper')" = 'bing' ]; then
-		uci -q set 'argon.@global[0].online_wallpaper=none'
-	fi
-	uci -q commit argon
-fi
+# Migrate the theme selection restored by a keep-settings upgrade.
+case "$(uci -q get luci.main.mediaurlbase)" in
+	''|/luci-static/argon|/luci-static/bootstrap)
+		uci set luci.main.mediaurlbase='/luci-static/apioai-wrt-ui' ;;
+esac
+uci -q delete luci.themes.Argon
+uci commit luci
 
 # Cover phones connected before netifd's first boot as well as later hotplug.
 for link in /sys/class/net/*; do
