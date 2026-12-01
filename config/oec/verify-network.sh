@@ -99,6 +99,9 @@ start_network_lab() {
     sysctl -qw net.ipv4.ip_forward=1 net.ipv6.conf.all.forwarding=1
     guest sysctl -p /etc/sysctl.d/20-oec-router.conf
     guest /etc/init.d/log start
+    await_check 'guest syslog socket' guest test -S /dev/log
+    guest logger -t oec-ci 'guest syslog ready'
+    await_check 'guest log delivery' guest sh -c 'logread -e "guest syslog ready" | grep -Fq "guest syslog ready"'
     guest /etc/init.d/network start
     guest ubus -t 15 wait_for network.interface.lan
     guest /etc/init.d/firewall start

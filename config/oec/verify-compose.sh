@@ -37,8 +37,22 @@ gzip -dc "$1" > "$work/firmware.img"
 loop=$(losetup -fP --show "$work/firmware.img")
 udevadm settle
 mount -t btrfs "${loop}p2" "$root"
-mount --rbind /dev "$root/dev"
+# logd creates /dev/log. Give the guest its own socket and device directory.
+mount -t tmpfs -o mode=0755,nosuid tmpfs "$root/dev"
+for node in null zero full random urandom tty console; do
+    if [[ -c /dev/$node ]]; then cp -a "/dev/$node" "$root/dev/"; fi
+done
+cp -a "$loop" "${loop}p2" "$root/dev/"
+mkdir -p "$root/dev/pts" "$root/dev/shm"
+mount -t devpts -o newinstance,ptmxmode=0666,mode=0620,gid=5 devpts "$root/dev/pts"
+ln -s pts/ptmx "$root/dev/ptmx"
+ln -s /proc/self/fd "$root/dev/fd"
+for stream in 0:stdin 1:stdout 2:stderr; do ln -s "/proc/self/fd/${stream%:*}" "$root/dev/${stream#*:}"; done
+mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs "$root/dev/shm"
 mount --bind /proc "$root/proc"
+# /proc/kmsg has a shared read cursor even in a private PID namespace.
+# The runner collects its own kernel log. The guest still runs its real logd.
+mount --bind /dev/null "$root/proc/kmsg"
 mount -t sysfs sysfs "$root/sys"
 mount --bind /sys/fs/cgroup "$root/sys/fs/cgroup"
 mount -t tmpfs tmpfs "$root/tmp"
@@ -59,6 +73,7 @@ echo 'Confirmed no service on the internal disk; preparing the virtual SATA file
 # and container writes use a separate, real loop-backed ext4 volume.
 truncate -s 850M "$work/sata.img"
 sata_loop=$(losetup -f --show "$work/sata.img")
+cp -a "$sata_loop" "$root/dev/"
 mkfs.ext4 -q "$sata_loop"
 mkdir -p "$root/mnt/ci-disk" "$work/class-block"
 cp -a /sys/class/block/. "$work/class-block/"
