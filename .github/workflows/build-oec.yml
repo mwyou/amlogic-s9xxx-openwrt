@@ -37,8 +37,14 @@ jobs:
 
       - name: Install image build tools
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends btrfs-progs dosfstools gdisk parted pigz \
+          # Use a signed HTTPS archive directly. The runner's rotating mirror proxy
+          # can fail partway through the split linux-firmware downloads.
+          printf '%s\n' 'deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://azure.archive.ubuntu.com/ubuntu noble main universe multiverse restricted' \
+            'deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://azure.archive.ubuntu.com/ubuntu noble-updates main universe multiverse restricted' \
+            'deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://azure.archive.ubuntu.com/ubuntu noble-security main universe multiverse restricted' > "$RUNNER_TEMP/oec-ubuntu.list"
+          apt_options=(-o "Dir::Etc::sourcelist=$RUNNER_TEMP/oec-ubuntu.list" -o Dir::Etc::sourceparts=- -o Acquire::Retries=3)
+          sudo apt-get "${apt_options[@]}" update -qq
+          sudo apt-get "${apt_options[@]}" install -y --no-install-recommends --no-upgrade btrfs-progs dosfstools gdisk parted pigz \
             u-boot-tools libelf-dev libncurses-dev gawk gettext rsync unzip zstd uuid-runtime \
             device-tree-compiler kmod linux-firmware qemu-user-static iproute2 udhcpc
 

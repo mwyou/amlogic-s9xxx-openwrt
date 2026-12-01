@@ -23,9 +23,13 @@ link_peer() {
 
 peer_dhcp_server() {
     local ns=$1 dev=$2 start=$3 end=$4
+    local -a v6=()
+    if [[ $ns == phone ]]; then
+        v6=(--enable-ra "--ra-param=$dev,10,90" "--dhcp-range=::,constructor:$dev,ra-only,64,10m")
+    fi
     peer "$ns" chroot "$root" /usr/sbin/dnsmasq --keep-in-foreground --conf-file=/dev/null \
         --no-hosts --no-resolv --port=0 --user=root --group=root --bind-interfaces \
-        --interface="$dev" --dhcp-range="$start,$end,255.255.255.0,10m" \
+        --interface="$dev" --dhcp-range="$start,$end,255.255.255.0,10m" "${v6[@]}" \
         --dhcp-leasefile="/tmp/$ns.leases" --pid-file="/tmp/$ns.pid" --log-facility=- \
         >"$root/tmp/$ns-dhcp.log" 2>&1 &
 }
@@ -56,6 +60,9 @@ start_network_lab() {
         peer "$ns" python3 -m http.server 8000 --bind "$probe_ip" --directory "$work/$ns" >"$work/$ns-http.log" 2>&1 &
     done
     ip -n phone addr add 172.26.0.1/24 dev tether
+    ip -n phone -6 addr add 2001:db8:ffff::23/128 dev lo nodad
+    peer phone sysctl -qw net.ipv6.conf.all.forwarding=1
+    peer client sysctl -qw net.ipv6.conf.client0.accept_ra=2 net.ipv6.conf.client0.autoconf=1
     ip -n home addr add 10.46.0.1/24 dev home0
     ip -n phone link set tether down
     peer_dhcp_server phone tether 172.26.0.20 172.26.0.29
@@ -164,6 +171,10 @@ exercise_wired_roles() {
     [[ $addr == 192.168.1.* && $gateway == 192.168.1.1 && $dns == 192.168.1.1 ]]
     (( ${addr##*.} >= 100 && ${addr##*.} <= 249 ))
     ip -n phone link set tether up
+    ip -n phone -6 addr add 2001:db8:46:1::1/64 dev tether nodad
+    await_check 'IPv6 on the USB WAN' guest sh -c 'ubus call network.interface.wan6 status | jsonfilter -e "@[\"ipv6-address\"][0].address" | grep -q "^2001:db8:46:1:"'
+    await_check 'LAN relay advertisement' peer client rdisc6 -1 -r 1 -w 1000 client0
+    await_check 'downstream IPv6 through the USB uplink' peer client ping -6 -c 1 -W 1 2001:db8:ffff::23
     await_check 'USB forwarding' peer_fetch client "http://$probe_ip:8000/"
     [[ $(peer_fetch client "http://$probe_ip:8000/") == phone ]]
     echo 'First boot is a DHCP-serving router with or without a phone'
