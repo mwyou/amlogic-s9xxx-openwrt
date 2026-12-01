@@ -167,6 +167,24 @@ const base = 'http://127.0.0.1:8081/cgi-bin/luci/';
             const title = tabs.closest('header').querySelector('h1').getBoundingClientRect();
             return Math.abs(rail.height - title.height) <= 1 && Math.abs(rail.left + rail.width / 2 - head.left - head.width / 2) <= 1;
         }));
+        await menu.locator('a[href$="/admin/system/system"]').click();
+        const system = page.locator('#cbi-system-system');
+        await headerTabs.getByRole('button', { name: '时间同步', exact: true }).click();
+        await system.locator('[data-tab=timesync][data-tab-active=true]').waitFor();
+        const originalTabs = system.locator(':scope > .cbi-tabmenu');
+        assert.equal(await originalTabs.isVisible(), false);
+        assert.deepEqual(await headerTabs.getByRole('button').allTextContents(), await originalTabs.locator('li[data-tab] > a').allTextContents());
+        await headerTabs.getByRole('button', { name: '通用设置', exact: true }).click();
+        await system.locator('#localtime').waitFor();
+        for (const width of [1320, 390]) {
+            await page.setViewportSize({ width, height: 820 });
+            assert.ok(await system.locator('#localtime').evaluate(el => el.value.length > 0 && el.scrollWidth <= el.clientWidth + 1));
+            assert.ok(await headerTabs.evaluate(el => {
+                const rail = el.getBoundingClientRect(), head = el.closest('header').getBoundingClientRect();
+                return Math.abs(rail.left + rail.width / 2 - head.left - head.width / 2) <= 1;
+            }));
+        }
+        await page.setViewportSize({ width: 1320, height: 820 });
         await menu.locator('a[href$="/admin/network/dhcp"]').click();
         await page.locator('#cbi-dhcp-host .table').waitFor();
         assert.ok(await page.locator('#cbi-dhcp-host').evaluate(el =>
