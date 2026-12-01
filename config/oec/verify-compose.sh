@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Run on a native ARM64 runner in private mount, PID, network and UTS namespaces.
 # The test writes only to a decompressed copy of the release image.
-set -euo pipefail
+set -Eeuo pipefail
+trap 'printf "Runtime check failed at %s:%s: %s\n" "${BASH_SOURCE[0]}" "$LINENO" "$BASH_COMMAND" >&2' ERR
 [[ $(uname -m) == aarch64 ]]
 mount --make-rprivate /
 mount -t proc proc /proc
@@ -50,12 +51,10 @@ diagnostics() {
 			[ ! -f "$log" ] || tail -30 "$log"
 		done
 	fi
-	[ -z "$http_pid" ] || kill "$http_pid" 2>/dev/null
-	[ -z "$rpcd_pid" ] || kill "$rpcd_pid" 2>/dev/null
 	exit "$status"
 }
 trap diagnostics EXIT
-# Configure a one-use login on the disposable filesystem only.
+# Use the same one-use login as the routing profile test.
 password=$(cat /tmp/ci-password)
 for i in $(seq 1 25); do
 	ubus list oecwrt.compose 2>/dev/null | grep -Fxq oecwrt.compose && break
@@ -88,6 +87,8 @@ data_root=$(docker info --format '{{.DockerRootDir}}')
 [ "${data_root%/}" = /opt/docker ]
 jq -e '.iptables and .["ip-forward-no-drop"]' /tmp/dockerd/daemon.json
 iptables --version | grep -F nf_tables
+iptables-save --version | grep -F nf_tables
+ip6tables-save --version | grep -F nf_tables
 
 # Import a local ARM64 image so registry availability cannot affect this deployment.
 mkdir -p /tmp/probe/www

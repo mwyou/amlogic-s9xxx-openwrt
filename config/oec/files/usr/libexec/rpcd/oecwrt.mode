@@ -33,6 +33,7 @@ if [ "$1" = list ]; then
 	exit 0
 fi
 if [ "$1" = activate ]; then
+	case "$3" in /tmp/oec-mode.??????) ;; *) exit 1 ;; esac
 	sleep 8
 	if ! activate "$2"; then
 		logger -t oec-mode 'Network apply failed, restoring previous configuration'
@@ -72,7 +73,10 @@ flock -n 9 || fail '上一次切换正在进行，请稍后再试。'
 json_load "$plan" || fail '无法读取网络参数。'
 json_get_vars mode ip mask gateway dns start limit
 work=$(mktemp -d /tmp/oec-mode.XXXXXX) || fail '无法创建临时配置。'
-mkdir "$work/delta" && cp /etc/config/network /etc/config/dhcp "$work/" || fail '无法备份当前配置。'
+mkdir "$work/delta" && cp /etc/config/network /etc/config/dhcp "$work/" || {
+	rm -rf "$work"
+	fail '无法备份当前配置。'
+}
 cfg() { uci -q -P "$work/delta" "$@"; }
 # Stage every change before committing. The mode and all interface autostart
 # flags live in the same network package, including after a power cycle.

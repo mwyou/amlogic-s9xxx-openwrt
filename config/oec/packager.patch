@@ -30,7 +30,7 @@
 
      # 03. For /lib/modules/${kernel_name}
      tar -mxzf ${kernel_modules} -C ${tag_rootfs}/lib/modules
-@@ -1072,6 +1076,30 @@
+@@ -1072,6 +1076,38 @@
 
      # Add directory
      mkdir -p .reserved boot run
@@ -58,6 +58,14 @@
 +    # Keep Docker from changing the router's IPv4 forwarding policy to DROP.
 +    sed -i '/json_add_boolean "iptables"/a\
 +	json_add_boolean "ip-forward-no-drop" 1' etc/init.d/dockerd
++
++    # The LuCI status page falls back to the generic save binary. Check its
++    # actual backend before treating those rules as legacy xtables rules.
++    local oec_status=www/luci-static/resources/view/status/nftables.js oec_save
++    for oec_save in iptables-save ip6tables-save; do
++        sed -i "s|fs.exec_direct('/usr/sbin/${oec_save}')|L.resolveDefault(fs.exec_direct('/usr/sbin/${oec_save}',['--version']),'').then(v=>v.includes('(nf_tables)')?'':fs.exec_direct('/usr/sbin/${oec_save}'))|g" "${oec_status}"
++        grep -Fq "fs.exec_direct('/usr/sbin/${oec_save}',['--version'])" "${oec_status}" || error_msg "Cannot verify LuCI save backend check."
++    done
 
      # Set default IP address
      [[ "${openwrt_ip}" != "192.168.1.1" && -f "bin/config_generate" ]] && {

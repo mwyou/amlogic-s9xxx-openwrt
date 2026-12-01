@@ -69,7 +69,7 @@ start_network_lab() {
         sh /etc/uci-defaults/12_network-generate-ula
         sh /etc/uci-defaults/15_odhcpd
         sh /etc/uci-defaults/99-oec
-        hostname OECWRT
+        echo OECWRT > /proc/sys/kernel/hostname
         password=$(cat /proc/sys/kernel/random/uuid)
         umask 077
         printf %s "$password" > /tmp/ci-password
@@ -174,6 +174,7 @@ exercise_wired_roles() {
     [[ $rs_status == 2 ]]
     ip -n switch link set upstream up
     await_check 'home DHCP management address' leased_from_home
+    await_check 'single-arm redirect policy' redirect_disabled
     client_lease
     [[ $(cut -d' ' -f2 "$root/tmp/client-lease") == 10.46.0.1 ]]
     ip -n client route replace default via "$(home_address)" dev client0
@@ -198,6 +199,8 @@ exercise_wired_roles() {
     [[ $(peer_fetch client "http://$probe_ip:8000/") == phone ]]
     echo 'Static bypass, saved profiles and manual return to router verified'
 }
+
+redirect_disabled() { [[ $(guest cat /proc/sys/net/ipv4/conf/eth0/send_redirects) == 0 ]]; }
 
 verify_container_paths() {
     local container net bridge port wan_ip
@@ -224,4 +227,12 @@ verify_container_paths() {
         fi
         echo "$phase: downstream and both container bridges reach WAN, LAN reaches the published port, WAN is filtered"
     done
+    apply_mode '{"mode":"dhcp"}'
+    ip -n switch link set upstream up
+    await_check 'wired DHCP with Docker running' leased_from_home
+    client_lease
+    guest fw4 reload
+    [[ $(peer_fetch client "http://$(home_address):18080/") == oec-compose ]]
+    [[ $(guest docker exec "$container" /usr/bin/curl -fsS --max-time 3 "http://$probe_ip:8000/") == home ]]
+    echo 'Running Compose project remains reachable and uses the home uplink after a manual switch'
 }

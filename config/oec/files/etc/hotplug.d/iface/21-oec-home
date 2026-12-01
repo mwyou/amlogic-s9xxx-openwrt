@@ -1,0 +1,5 @@
+#!/bin/sh
+# The integrated GMAC can exist before sysctl applies the defaults for new
+# interfaces. Suppress ICMP redirects on the actual single-arm ingress too.
+[ "$ACTION:$INTERFACE" = ifup:oec_home ] && [ -n "$DEVICE" ] || exit 0
+echo 0 > "/proc/sys/net/ipv4/conf/$DEVICE/send_redirects"
