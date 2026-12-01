@@ -13,7 +13,7 @@ loop=
 sata_loop=
 cleanup() {
     if [[ $? != 0 && -d "$root/tmp" ]]; then
-        chroot "$root" logread | tail -100 || true
+        timeout 5 chroot "$root" logread | tail -100 || true
         tail -60 "$root/tmp/procd.log" 2>/dev/null || true
         tail -50 "$root/tmp/oec-mode-apply.log" 2>/dev/null || true
         tail -30 "$root/tmp/phone-dhcp.log" 2>/dev/null || true
@@ -21,7 +21,7 @@ cleanup() {
         ip -n phone -6 route 2>/dev/null || true
         ip -brief addr
         ip route
-        chroot "$root" ubus call network.interface dump || true
+        timeout 5 chroot "$root" ubus call network.interface dump || true
         chroot "$root" nft list ruleset > "$work/ruleset" 2>/dev/null || true
         grep -E 'hook forward|iifgroup|oifgroup|oec|br-lan|docker0|br-[[:xdigit:]]{12}' "$work/ruleset" | tail -70 || true
     fi
@@ -43,6 +43,7 @@ mount --bind /sys/fs/cgroup "$root/sys/fs/cgroup"
 mount -t tmpfs tmpfs "$root/tmp"
 
 source config/oec/verify-network.sh
+echo 'Starting isolated network and LuCI'
 start_network_lab
 check_legacy 'initial fw4'
 docker_ready() { guest docker info >/dev/null 2>&1; }
@@ -52,6 +53,7 @@ no_docker() {
     guest /usr/libexec/rpcd/oecwrt.compose call projects <<<'{}' | jq -e '.storage_ready == false and (.projects|length)==0'
 }
 no_docker
+echo 'Confirmed no service on the internal disk; preparing the virtual SATA filesystem'
 # Only the controller identity is simulated. The mount, filesystem, dockerd
 # and container writes use a separate, real loop-backed ext4 volume.
 truncate -s 850M "$work/sata.img"
@@ -70,6 +72,7 @@ mount -o remount,ro "$root/mnt/ci-disk"
 no_docker
 mount -o remount,rw "$root/mnt/ci-disk"
 guest /usr/libexec/oec-docker-storage attach
+echo 'Verified the storage guard; exercising routing and LuCI'
 exercise_wired_roles
 guest /etc/init.d/dockerd boot
 await_check 'firmware Docker engine' docker_ready

@@ -131,8 +131,8 @@ jobs:
             "$RUNNER_TEMP/apioai-browser/node_modules/.bin/playwright-core" install --with-deps --only-shell chromium
       - name: Test LuCI routing profiles, DHCP, Docker Compose and fw4 on ARM64
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends ndisc6 fonts-noto-cjk
+          # Playwright's --with-deps step has already updated the ARM archive indexes.
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=25 -o Acquire::https::Timeout=25 install -y --no-install-recommends ndisc6 fonts-noto-cjk
           shopt -s nullglob
           for series in 6.1 6.12; do
             dir="results/oec-release-$series"
@@ -141,7 +141,7 @@ jobs:
             [[ ${#images[@]} == 1 ]]
             sudo env NODE_PATH="$RUNNER_TEMP/apioai-browser/node_modules" \
               PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/apioai-browser/browsers" OEC_UI_SHOTS="$RUNNER_TEMP/apioai-ui/$series" \
-              unshare --mount --net --pid --uts --fork --kill-child bash config/oec/verify-compose.sh "${images[0]}"
+              unshare --mount --net --pid --uts --fork --kill-child timeout --kill-after=15s 12m bash config/oec/verify-compose.sh "${images[0]}"
           done
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}

@@ -170,6 +170,10 @@ const base = 'http://127.0.0.1:8081/cgi-bin/luci/';
         await page.locator('#cbi-dhcp-host .table').waitFor();
         assert.ok(await page.locator('#cbi-dhcp-host').evaluate(el =>
             Math.abs(el.offsetWidth - el.parentElement.clientWidth) <= 1));
+        await menu.getByRole('link', { name: '软件包', exact: true }).click();
+        await page.getByText('已安装', { exact: true }).first().waitFor();
+        assert.equal(await page.locator('.ag-heading h1').innerText(), '软件包');
+        await page.getByRole('button', { name: /上传软件包/ }).waitFor();
         await menu.locator('a[href$="/admin/network/network"]').click();
         await headerTabs.getByRole('button', { name: '接口', exact: true }).click();
         const lan = page.locator('#cbi-network-lan');
