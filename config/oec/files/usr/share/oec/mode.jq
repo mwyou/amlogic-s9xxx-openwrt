@@ -1,9 +1,14 @@
 # Shared conversion for the saved LuCI form and the submitted addresses.
 def ipnum:
-  if type == "string" and test("^([0-9]{1,3}\\.){3}[0-9]{1,3}$") then
-    split(".") | map(select(test("^(0|[1-9][0-9]*)$")) | tonumber | select(. <= 255))
-    | if length == 4 then reduce .[] as $v (0; . * 256 + $v) else null end
-  else null end;
+  if type != "string" then null else
+    split(".")
+    | if length == 4 and all(.[];
+        length >= 1 and length <= 3 and (length == 1 or (startswith("0") | not))
+        and all(explode[]; . >= 48 and . <= 57))
+      then map(tonumber)
+        | if all(.[]; . <= 255) then reduce .[] as $v (0; . * 256 + $v) else null end
+      else null end
+  end;
 def dotted:
   . as $ip | [16777216, 65536, 256, 1] | map(($ip / . | floor) % 256 | tostring) | join(".");
 def unicast: . != null and . >= 16777216 and . < 3758096384 and ((. / 16777216 | floor) != 127);
@@ -40,7 +45,8 @@ elif .mode == "router" or .mode == "static" then
     else
       (.gateway|ipnum) as $gw
       | if ($gw|hostin($base;$size)|not) or $gw==$ip then error("上游网关须与管理地址同网段，并使用不同的主机地址。") else . end
-      | (.dns // "" | [splits("[ ,，]+") | select(length>0)]) as $dns
+      | (.dns // "" | split("，") | join(" ") | split(",") | join(" ")
+         | split(" ") | map(select(length>0))) as $dns
       | if all($dns[]; ipnum|unicast) then {mode,ip,mask,gateway,dns:($dns|join(" "))}
         else error("DNS 服务器须填写 IPv4 地址，多个地址用空格分开。") end
     end
