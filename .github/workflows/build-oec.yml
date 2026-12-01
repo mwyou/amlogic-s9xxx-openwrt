@@ -118,4 +118,4 @@ jobs:
           tag="OEC_ImmortalWrt_25.12.2_${OEC_KERNEL}_${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
           gh release create "$tag" results/* --target "$GITHUB_SHA" \
             --title "OECWRT · ImmortalWrt 25.12.2 · rk35xx $OEC_KERNEL" \
-            --notes "适用于原装 eMMC 的网心云 OEC。系统名称和默认主机名为 OECWRT。服务 → DockerMan → 编排可直接编辑 YAML、部署和停止项目。Argon 浅色 #F4B9BD，深色 #F8CECF，登录背景内置 wallhaven-e8r75w.png。前灯默认淡粉色。安卓 USB 共享作为 WAN，原生网口为 LAN，管理地址 192.168.1.1。"
+            --notes "适用于原装 eMMC 的网心云 OEC。系统名称和默认主机名为 OECWRT。服务 → Dockerman JS → 编排可直接编辑 YAML、部署和停止项目。Argon 浅色 #F4B9BD，深色 #F8CECF，登录背景内置 wallhaven-e8r75w.png。前灯默认淡粉色。安卓 USB 共享作为 WAN，原生网口为 LAN，管理地址 192.168.1.1。"
