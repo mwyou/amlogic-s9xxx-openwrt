@@ -32,12 +32,13 @@ diagnostics() {
 	status=$?
 	set +e
 	if [ "$status" != 0 ]; then
-		for log in /tmp/dockerd.log /tmp/rpcd.log /tmp/oecwrt-compose/ci-probe/log; do
+		for log in /tmp/dockerd.log /tmp/rpcd.log /tmp/uhttpd.log /tmp/oecwrt-compose/ci-probe/log; do
 			[ ! -f "$log" ] || tail -30 "$log"
 		done
 	fi
 	[ -z "$dockerd_pid" ] || kill "$dockerd_pid" 2>/dev/null
 	[ -z "$dockerd_pid" ] || wait "$dockerd_pid" 2>/dev/null
+	[ -z "$http_pid" ] || kill "$http_pid" 2>/dev/null
 	[ -z "$rpcd_pid" ] || kill "$rpcd_pid" 2>/dev/null
 	[ -z "$ubusd_pid" ] || kill "$ubusd_pid" 2>/dev/null
 	exit "$status"
@@ -46,6 +47,10 @@ trap diagnostics EXIT
 ubusd -s /var/run/ubus/ubus.sock >/tmp/ubusd.log 2>&1 &
 ubusd_pid=$!
 for i in $(seq 1 15); do [ -S /var/run/ubus/ubus.sock ] && break; sleep 1; done
+# Configure a one-use login on the disposable filesystem only.
+password=$(cat /proc/sys/kernel/random/uuid)
+uci set "rpcd.@login[0].password=$(uhttpd -m "$password")"
+uci commit rpcd
 rpcd -s /var/run/ubus/ubus.sock >/tmp/rpcd.log 2>&1 &
 rpcd_pid=$!
 for i in $(seq 1 25); do
@@ -53,6 +58,19 @@ for i in $(seq 1 25); do
 	sleep 1
 done
 ubus -v list oecwrt.compose | grep -F '"deploy"'
+uhttpd -f -h /www -x /cgi-bin -u /ubus -p 127.0.0.1:8081 >/tmp/uhttpd.log 2>&1 &
+http_pid=$!
+base=http://127.0.0.1:8081
+page="$base/cgi-bin/luci/admin/services/dockerman/compose"
+curl -sS --retry 5 --retry-connrefused "$page" -o /tmp/unauth.html
+grep -q 'name="luci_password"' /tmp/unauth.html
+curl -sS -c /tmp/cookies --data-urlencode luci_username=root --data-urlencode "luci_password=$password" "$page" >/dev/null
+session=$(awk '$6 == "sysauth_http" { print $7 }' /tmp/cookies)
+[ -n "$session" ]
+curl -fsS -b /tmp/cookies "$page" > /tmp/compose.html
+grep -Fq "instantiateView('dockerman/compose')" /tmp/compose.html
+curl -fsS "$base/luci-static/resources/view/dockerman/compose.js" | cmp - /www/luci-static/resources/view/dockerman/compose.js
+echo 'Authenticated LuCI route loaded the embedded DockerMan Compose view'
 [ -L /etc/rc.d/S99dockerd ]
 [ "$(uci -q get dockerd.globals.data_root)" = /opt/docker/ ]
 (
@@ -95,7 +113,13 @@ services:
     command: ["/bin/busybox", "sleep", "300"]
 YAML
 
-panel() { ubus -t 55 call oecwrt.compose "$1" "$2"; }
+panel() {
+	local body
+	body=$(jq -nc --arg sid "$session" --arg method "$1" --argjson args "$2" \
+		'{jsonrpc:"2.0",id:1,method:"call",params:[$sid,"oecwrt.compose",$method,$args]}')
+	curl -fsS -H 'Content-Type: application/json' --data-binary "$body" "$base/ubus/" |
+		jq -ce 'if .result[0] == 0 then .result[1] else error((.error // .result) | tostring) end'
+}
 project='{"project":"ci-probe"}'
 invalid=$(panel validate '{"project":"ci-probe","yaml":"services: ["}')
 printf '%s\n' "$invalid" | jq -e '.error | length > 0' >/dev/null
