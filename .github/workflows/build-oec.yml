@@ -111,18 +111,23 @@ jobs:
           compression-level: 0
 
   runtime:
+    name: Test OEC firmware · Linux ${{ matrix.series }}
     needs: firmware
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 45
-    permissions:
-      contents: write
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        series: ['6.1', '6.12']
+    env:
+      KERNEL_SERIES: ${{ matrix.series }}
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
-          pattern: oec-release-*
+          name: oec-release-${{ matrix.series }}
           path: results
       - name: Install headless Chromium for the LuCI tests
         run: |
@@ -134,26 +139,36 @@ jobs:
           # Playwright's --with-deps step has already updated the ARM archive indexes.
           sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=25 -o Acquire::https::Timeout=25 install -y --no-install-recommends ndisc6 fonts-noto-cjk
           shopt -s nullglob
-          for series in 6.1 6.12; do
-            dir="results/oec-release-$series"
-            (cd "$dir" && sha256sum -c SHA256SUMS)
-            images=("$dir"/*_k"$series".*_*.img.gz)
-            [[ ${#images[@]} == 1 ]]
-            sudo env NODE_PATH="$RUNNER_TEMP/apioai-browser/node_modules" \
-              PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/apioai-browser/browsers" OEC_UI_SHOTS="$RUNNER_TEMP/apioai-ui/$series" \
-              unshare --mount --net --pid --uts --fork --kill-child timeout --kill-after=15s 12m bash config/oec/verify-compose.sh "${images[0]}"
-          done
+          (cd results && sha256sum -c SHA256SUMS)
+          images=(results/*_k"$KERNEL_SERIES".*_*.img.gz)
+          [[ ${#images[@]} == 1 ]]
+          sudo env NODE_PATH="$RUNNER_TEMP/apioai-browser/node_modules" \
+            PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/apioai-browser/browsers" OEC_UI_SHOTS="$RUNNER_TEMP/apioai-ui/$KERNEL_SERIES" \
+            unshare --mount --net --pid --uts --fork --kill-child timeout --kill-after=15s 12m bash config/oec/verify-compose.sh "${images[0]}"
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: apioai-luci-browser
+          name: apioai-luci-browser-${{ matrix.series }}
           path: ${{ runner.temp }}/apioai-ui/
           if-no-files-found: ignore
           retention-days: 1
+
+  publish:
+    needs: runtime
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: oec-release-*
+          path: results
       - name: Publish both checked images in one release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          for series in 6.1 6.12; do (cd "results/oec-release-$series" && sha256sum -c SHA256SUMS); done
           mkdir release
           mv results/oec-release-*/*.img.gz release/
           cp results/oec-release-6.1/{packages.json,usb-net-drivers.txt,OECWRT-LuCI-events-cpu.tar.gz} release/
@@ -163,6 +178,6 @@ jobs:
           (cd release && sha256sum *.img.gz *.apk *.tar.gz *.json *.txt > SHA256SUMS)
           theme_version=$(jq -er '.[] | select(.name == "luci-theme-apioai-wrt-ui") | .version' release/packages.json)
           tag="OEC_ImmortalWrt_25.12.2_${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
-          gh release create "$tag" release/* --target "$GITHUB_SHA" \
+          gh release create "$tag" release/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "OECWRT · ImmortalWrt 25.12.2 · RK35xx 6.1 / 6.12 · #${GITHUB_RUN_NUMBER}" \
             --notes "适用于原装 eMMC 的网心云 OEC。两份镜像仅预装 apioai-wrt-ui $theme_version，总览顶部可检测 eMMC 磨损和备用块状态。全新刷机的 A/B 系统槽各约 2.5 GiB，第 4 分区供升级暂存。Docker 及 Compose 项目使用原生 SATA 硬盘。首次开机为主路由，管理地址 192.168.1.1，支持 USB 共享 IPv6 中继。packages.json 对应 6.1，packages-6.12.json 对应 6.12。"

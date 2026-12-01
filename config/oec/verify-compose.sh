@@ -13,7 +13,8 @@ loop=
 sata_loop=
 cleanup() {
     if [[ $? != 0 && -d "$root/tmp" ]]; then
-        timeout 5 chroot "$root" logread | tail -100 || true
+        ps -eo pid,ppid,stat,comm,wchan:32 >&2 || true
+        timeout -k 1s 5s chroot "$root" logread | tail -100 || true
         tail -60 "$root/tmp/procd.log" 2>/dev/null || true
         tail -50 "$root/tmp/oec-mode-apply.log" 2>/dev/null || true
         tail -30 "$root/tmp/phone-dhcp.log" 2>/dev/null || true
@@ -21,7 +22,7 @@ cleanup() {
         ip -n phone -6 route 2>/dev/null || true
         ip -brief addr
         ip route
-        timeout 5 chroot "$root" ubus call network.interface dump || true
+        chroot "$root" ubus -t 3 call network.interface dump || true
         chroot "$root" nft list ruleset > "$work/ruleset" 2>/dev/null || true
         grep -E 'hook forward|iifgroup|oifgroup|oec|br-lan|docker0|br-[[:xdigit:]]{12}' "$work/ruleset" | tail -70 || true
     fi
