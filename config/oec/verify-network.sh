@@ -63,6 +63,10 @@ start_network_lab() {
 
     guest sh -ec '
         mkdir -p /tmp/.uci /tmp/sysinfo /tmp/resolv.conf.d /var/run/ubus /var/lock /var/log /var/state /var/etc
+        templates=/usr/share/ucode/luci/template
+        for template in "$templates"/themes/apioai-wrt-ui/*.ut "$templates"/apioai/*.ut; do
+            ucode -T -c -o /tmp/oec-theme.ucb "$template"
+        done
         touch /tmp/resolv.conf.d/resolv.conf.auto
         echo wxy-oect > /tmp/sysinfo/board_name
         /bin/config_generate
