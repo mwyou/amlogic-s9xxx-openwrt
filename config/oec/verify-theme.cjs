@@ -9,10 +9,13 @@ const base = 'http://127.0.0.1:8081/cgi-bin/luci/';
 (async () => {
     const password = fs.readFileSync(0, 'utf8');
     const browser = await chromium.launch({ args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+    const errors = [];
+    const shots = process.env.OEC_UI_SHOTS;
+    if (shots) fs.mkdirSync(shots, { recursive: true });
+    let page;
     try {
-        const page = await browser.newPage({ viewport: { width: 1320, height: 820 }, colorScheme: 'light' });
+        page = await browser.newPage({ viewport: { width: 1320, height: 820 }, colorScheme: 'light' });
         page.setDefaultTimeout(35000);
-        const errors = [];
         page.on('pageerror', (e) => errors.push(e.message));
         await page.goto(base + 'admin/status/overview');
         assert.equal(await page.locator('body.ag-auth').count(), 1);
@@ -36,11 +39,7 @@ const base = 'http://127.0.0.1:8081/cgi-bin/luci/';
         const menu = page.locator('#ag-menu-dialog');
         assert.ok(await menu.locator('a[href$="/admin/services/dockerman/compose"]').count());
         await page.keyboard.press('Escape');
-        const shots = process.env.OEC_UI_SHOTS;
-        if (shots) {
-            fs.mkdirSync(shots, { recursive: true });
-            await page.screenshot({ path: path.join(shots, 'desktop.png') });
-        }
+        if (shots) await page.screenshot({ path: path.join(shots, 'desktop.png') });
         await page.setViewportSize({ width: 390, height: 844 });
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         if (shots) await page.screenshot({ path: path.join(shots, 'mobile.png') });
@@ -61,6 +60,13 @@ const base = 'http://127.0.0.1:8081/cgi-bin/luci/';
         console.log(
             'Verified real LuCI login, dashboard telemetry and history, plugin navigation, mobile appearance and routing form'
         );
+    } catch (error) {
+        if (page) {
+            console.error('LuCI page', new URL(page.url()).pathname, 'browser errors', errors);
+            console.error((await page.locator('body').innerText({ timeout: 3000 }).catch(() => '')).slice(0, 1600));
+            if (shots) await page.screenshot({ path: path.join(shots, 'failure.png'), timeout: 3000 }).catch(() => {});
+        }
+        throw error;
     } finally {
         await browser.close();
     }

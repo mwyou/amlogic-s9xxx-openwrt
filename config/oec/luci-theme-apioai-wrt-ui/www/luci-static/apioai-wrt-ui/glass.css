@@ -824,6 +824,14 @@ body.ag-auth {
     font-size: 12px;
     color: var(--muted);
 }
+.ag-heading::after,
+.ag-dialog > header::after {
+    content: none;
+    display: none;
+}
+.ag-brand {
+    color: var(--ink);
+}
 .ag-heading h1,
 .ag-login h1 {
     padding: 0;

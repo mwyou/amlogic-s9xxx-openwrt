@@ -10,7 +10,9 @@ const shortcuts = [
 ];
 const icon = (name) => E('i', { class: 'ag-icon i-' + name, 'aria-hidden': 'true' });
 const url = (parts) => L.url(...parts);
-const children = (node) => ui.menu.getChildren(node);
+// LuCI resolves aliases for navigation. Walk the original children so sibling
+// tabs remain reachable and an alias cannot recursively reintroduce its parent.
+const children = (node) => node ? ui.menu.getChildren(node).map((item) => node.children[item.name]) : [];
 const current = L.env.dispatchpath.join('/');
 function at(tree, parts) {
     let node = tree;
