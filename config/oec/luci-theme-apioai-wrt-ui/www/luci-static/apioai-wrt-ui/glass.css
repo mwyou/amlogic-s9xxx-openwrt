@@ -1059,6 +1059,7 @@ body.ag-auth::before {
 }
 .ag-login {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     justify-items: center;
     border-radius: 27px;
     width: min(345px, 100%);
@@ -1080,8 +1081,16 @@ body.ag-auth::before {
 .ag-login form {
     width: 100%;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
     margin: 18px 0 15px;
+}
+.ag-login .alert-message {
+    width: 100%;
+    margin: 0;
+    border: 1px solid var(--accent);
+    background: var(--select);
+    color: var(--ink);
 }
 .ag-login label {
     display: grid;

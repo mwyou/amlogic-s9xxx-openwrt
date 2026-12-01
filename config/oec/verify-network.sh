@@ -105,6 +105,12 @@ start_network_lab() {
     curl -fsS -b "$work/cookies" "$page" -o "$work/mode-view"
     grep -Fq "instantiateView('network/oecmode')" "$work/mode-view"
     curl -fsS http://127.0.0.1:8081/luci-static/resources/view/network/oecmode.js | cmp - "$root/www/luci-static/resources/view/network/oecmode.js"
+    curl -fsS -b "$work/cookies" http://127.0.0.1:8081/cgi-bin/luci/admin/status/overview -o "$work/overview"
+    if ! grep -Fq "instantiateView('apioai/overview')" "$work/overview"; then
+        echo 'LuCI did not select the native OEC dashboard for the active theme' >&2
+        grep -oE "instantiateView\('[^']+'\)" "$work/overview" >&2 || true
+        return 1
+    fi
 }
 
 mode_call() {
