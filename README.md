@@ -1,6 +1,6 @@
 # OECWRT · 网心云 OEC
 
-OECWRT 基于 ImmortalWrt 25.12.2，适用于 RK3566、原装 eMMC 的网心云 OEC。`immortalwrt` 是本仓库的默认分支和固件构建分支。固件使用 ophub 的 `wxy-oect` 板型及最新发布的 RK35xx 6.1.x 内核。ophub 已在 2 GB OEC 的讨论中确认板型通用。[上游答复](https://github.com/ophub/amlogic-s9xxx-armbian/issues/3662#issuecomment-5594070116)
+OECWRT 基于 ImmortalWrt 25.12.2，适用于 RK3566、原装 eMMC 的网心云 OEC。`immortalwrt` 是本仓库的默认分支和固件构建分支。每次构建使用 ophub 的 `wxy-oect` 板型，分别选取最新发布的 RK35xx 6.1.x 和 6.12.x 内核。两份镜像共用插件和路由配置，USB 网卡模块随各自的内核打包。ophub 已在 2 GB OEC 的讨论中确认板型通用。[上游答复](https://github.com/ophub/amlogic-s9xxx-armbian/issues/3662#issuecomment-5594070116)
 
 ## 连接与管理
 
@@ -31,7 +31,7 @@ LuCI 防火墙状态页会辨认 `iptables-save` 的实际后端。发布测试�
 
 ## 下载与构建
 
-从 [Releases](https://github.com/mwyou/amlogic-s9xxx-openwrt/releases) 下载 OEC 的 `.img.gz`。使用同一版本的 `SHA256SUMS` 校验镜像，`packages.json` 和 `usb-net-drivers.txt` 分别列出成品的软件包和可按 USB 设备 ID 匹配的网络模块。
+同一次发布包含两份 `.img.gz`。文件名中的 `_k6.1.` 或 `_k6.12.` 表示内核系列，完整版本号紧随 `_k`。下载后用同一发布的 `SHA256SUMS` 校验。6.1 的软件包和 USB 网卡驱动清单分别为 `packages.json`、`usb-net-drivers.txt`，6.12 对应 `packages-6.12.json`、`usb-net-drivers-6.12.txt`。[下载固件](https://github.com/mwyou/amlogic-s9xxx-openwrt/releases)
 
 要重新构建，打开 [OECWRT 构建工作流](https://github.com/mwyou/amlogic-s9xxx-openwrt/actions/workflows/build-oec.yml)，在 `immortalwrt` 分支选择 **Run workflow**。发布前会验证设备树、主题、驱动和 DHCP 租约。ARM64 测试使用成品镜像的 netifd、dnsmasq、odhcpd、fw4 和 Docker，在虚拟手机、家中主路由和下游电脑之间切换网络，登录 LuCI 编排页部署、停止并重启容器，并在重载 fw4 前后检查转发和端口隔离。首次启动的默认配置位于 [OEC 配置目录](config/oec/files)。
 

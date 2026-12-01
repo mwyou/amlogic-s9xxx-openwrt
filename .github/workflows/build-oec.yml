@@ -8,11 +8,14 @@ permissions:
 
 jobs:
   firmware:
+    name: Package OEC · Linux ${{ matrix.series }}
     if: github.ref == 'refs/heads/immortalwrt'
     runs-on: ubuntu-24.04
     timeout-minutes: 100
-    outputs:
-      kernel: ${{ steps.kernel.outputs.version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        series: ['6.1', '6.12']
     steps:
       - uses: actions/checkout@v6
         with:
@@ -39,18 +42,20 @@ jobs:
             u-boot-tools libelf-dev libncurses-dev gawk gettext rsync unzip zstd uuid-runtime \
             device-tree-compiler kmod linux-firmware qemu-user-static iproute2 udhcpc
 
-      - name: Resolve the latest ophub RK35xx 6.1 kernel
-        id: kernel
+      - name: Resolve the latest ophub RK35xx kernel for this series
         env:
           GH_TOKEN: ${{ github.token }}
+          KERNEL_SERIES: ${{ matrix.series }}
         run: |
           gh api repos/ophub/kernel/releases/tags/kernel_rk35xx --jq '.assets[] | [.name, .digest] | @tsv' > "$RUNNER_TEMP/rk35xx-assets"
-          read -r archive digest < <(grep -E '^6\.1\.[0-9]+\.tar\.gz[[:space:]]' "$RUNNER_TEMP/rk35xx-assets" | sort -V | tail -1)
+          read -r archive digest < <(
+            awk -v series="$KERNEL_SERIES" 'index($1, series ".") == 1 && $1 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.tar\.gz$/' "$RUNNER_TEMP/rk35xx-assets" |
+              sort -V | tail -n 1
+          )
           kernel=${archive%.tar.gz}
-          [[ "$kernel" =~ ^6\.1\.[0-9]+$ ]]
+          [[ "${kernel%.*}" == "$KERNEL_SERIES" ]]
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
           echo "OEC_KERNEL=$kernel" >> "$GITHUB_ENV"
-          echo "version=$kernel" >> "$GITHUB_OUTPUT"
           echo "Using kernel_rk35xx/$kernel"
           cache=ophub/make-openwrt/kernel/rk35xx
           mkdir -p "$cache"
@@ -82,11 +87,11 @@ jobs:
           sudo bash config/oec/verify-image.sh "${images[0]}" "$OEC_KERNEL"
           sudo mv -- "${images[0]}" results/
           sudo chown -R "$(id -u):$(id -g)" results
-          (cd results && sha256sum *.img.gz OECWRT-LuCI-events-cpu.tar.gz > SHA256SUMS)
+          (cd results && sha256sum *.img.gz OECWRT-LuCI-events-cpu.tar.gz packages.json usb-net-drivers.txt > SHA256SUMS)
 
       - uses: actions/upload-artifact@v7
         with:
-          name: oec-release
+          name: oec-release-${{ matrix.series }}
           path: results/
           if-no-files-found: error
           retention-days: 1
@@ -95,7 +100,7 @@ jobs:
   runtime:
     needs: firmware
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 25
+    timeout-minutes: 45
     permissions:
       contents: write
     steps:
@@ -104,20 +109,31 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
-          name: oec-release
+          pattern: oec-release-*
           path: results
       - name: Test LuCI routing profiles, DHCP, Docker Compose and fw4 on ARM64
         run: |
-          (cd results && sha256sum -c SHA256SUMS)
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends ndisc6
-          sudo unshare --mount --net --pid --uts --fork --kill-child bash config/oec/verify-compose.sh results/*.img.gz
-      - name: Publish checked image
+          shopt -s nullglob
+          for series in 6.1 6.12; do
+            dir="results/oec-release-$series"
+            (cd "$dir" && sha256sum -c SHA256SUMS)
+            images=("$dir"/*_k"$series".*_*.img.gz)
+            [[ ${#images[@]} == 1 ]]
+            sudo unshare --mount --net --pid --uts --fork --kill-child bash config/oec/verify-compose.sh "${images[0]}"
+          done
+      - name: Publish both checked images in one release
         env:
           GH_TOKEN: ${{ github.token }}
-          OEC_KERNEL: ${{ needs.firmware.outputs.kernel }}
         run: |
-          tag="OEC_ImmortalWrt_25.12.2_${OEC_KERNEL}_${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
-          gh release create "$tag" results/* --target "$GITHUB_SHA" \
-            --title "OECWRT · ImmortalWrt 25.12.2 · rk35xx $OEC_KERNEL" \
-            --notes "适用于原装 eMMC 的网心云 OEC。首次开机默认主路由，原生网口管理地址 192.168.1.1。可在「网络 → 工作模式」手动配置主路由的管理 IP、掩码和 DHCP 地址池，或切换旁路由并选用 DHCP 自动取址或固定 IP。模式随重启保留。Docker 编排位于「服务 → Dockerman JS → 编排」。已在 ARM64 虚拟网络验证工作模式、容器出网、端口发布和 fw4 重载。"
+          mkdir release
+          mv results/oec-release-*/*.img.gz release/
+          cp results/oec-release-6.1/{packages.json,usb-net-drivers.txt,OECWRT-LuCI-events-cpu.tar.gz} release/
+          cp results/oec-release-6.12/packages.json release/packages-6.12.json
+          cp results/oec-release-6.12/usb-net-drivers.txt release/usb-net-drivers-6.12.txt
+          (cd release && sha256sum *.img.gz *.tar.gz *.json *.txt > SHA256SUMS)
+          tag="OEC_ImmortalWrt_25.12.2_${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" release/* --target "$GITHUB_SHA" \
+            --title "OECWRT · ImmortalWrt 25.12.2 · RK35xx 6.1 / 6.12 · #${GITHUB_RUN_NUMBER}" \
+            --notes "适用于原装 eMMC 的网心云 OEC。两份镜像使用同一套插件和路由配置，文件名标明具体内核版本。packages.json 和 usb-net-drivers.txt 对应 6.1，带 -6.12 的清单对应 6.12。首次开机默认主路由，有线管理地址 192.168.1.1。工作模式可在「网络 → 工作模式」切换，Docker 编排位于「服务 → Dockerman JS → 编排」。两份镜像的用户空间均已在 ARM64 虚拟网络验证，手机 USB 共享留待实机对照。"
