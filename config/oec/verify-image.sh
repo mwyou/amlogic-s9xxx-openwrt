@@ -128,7 +128,7 @@ theme_version=$(jq -er '.[] | select(.name == "luci-theme-apioai-wrt-ui") | .ver
 [[ ${theme_pkgs[0]##*/} == "luci-theme-apioai-wrt-ui-$theme_version.apk" ]]
 mkdir "$work/theme"
 "$apk" extract --allow-untrusted --no-chown --destination "$work/theme" "${theme_pkgs[0]}"
-for file in glass.css luci.css icons.css icons.woff2 appearance.js APIOAI-square.png; do
+for file in glass.css luci.css realtime.css realtime.js icons.css icons.woff2 appearance.js APIOAI-square.png; do
     cmp "$work/theme/www/luci-static/apioai-wrt-ui/$file" "$root/www/luci-static/apioai-wrt-ui/$file"
 done
 [[ ! -e "$root/www/luci-static/argon" && ! -e "$root/www/luci-static/bootstrap" ]]

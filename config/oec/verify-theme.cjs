@@ -55,7 +55,24 @@ const base = 'http://127.0.0.1:8081/cgi-bin/luci/';
         assert.equal(await sidebar.getByText('apioai-wrt-ui', { exact: true }).count(), 0);
         await dashboard.getByText('下游 DHCP 已启用').waitFor();
         await dashboard.locator('.ag-hero .ag-resource-list meter').first().waitFor();
-        await dashboard.locator('.ag-accelerators').waitFor({ state: 'attached' });
+        const summary = dashboard.locator(':scope > .ag-hero');
+        await summary.locator(':scope > .ag-resources > .ag-accelerators').waitFor({ state: 'attached' });
+        const summaryBorders = async el => {
+            const resources = el.querySelector(':scope > .ag-resources');
+            const existing = el.querySelector(':scope > .ag-emmc');
+            // The CI guest usually has no eMMC. Exercise the same optional panel as the real board.
+            const health = existing || (await L.require('apioai.emmc')).render([{ name: 'eMMC', a: '0x02' }]);
+            if (!existing) resources.before(health);
+            try {
+                return [health, resources].map(node => {
+                    const css = getComputedStyle(node);
+                    return [css.borderInlineStartWidth, css.borderBlockStartWidth];
+                });
+            } finally {
+                if (!existing) health.remove();
+            }
+        };
+        assert.deepEqual(await summary.evaluate(summaryBorders), [['1px', '0px'], ['1px', '0px']]);
         await dashboard.locator('#status_leases').getByText(process.env.OEC_TEST_LEASE, { exact: true }).waitFor();
         await dashboard.locator('[data-module="10_system"] .table').waitFor();
         assert.ok(await dashboard.evaluate(el => {
@@ -138,6 +155,7 @@ const base = 'http://127.0.0.1:8081/cgi-bin/luci/';
         assert.ok(gaps.every(px => px >= 12), 'Dashboard card rows must stay separated');
         if (shots) await page.screenshot({ path: path.join(shots, 'desktop.png') });
         await page.setViewportSize({ width: 390, height: 844 });
+        assert.deepEqual(await summary.evaluate(summaryBorders), [['0px', '1px'], ['0px', '1px']]);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         assert.ok(await sidebar.evaluate(el => el.offsetHeight < innerHeight / 2));
         assert.ok(await menu.locator('.ag-nav-scroll').evaluate(el => el.scrollHeight > el.clientHeight));
@@ -182,6 +200,28 @@ const base = 'http://127.0.0.1:8081/cgi-bin/luci/';
             assert.ok(await headerTabs.evaluate(el => {
                 const rail = el.getBoundingClientRect(), head = el.closest('header').getBoundingClientRect();
                 return Math.abs(rail.left + rail.width / 2 - head.left - head.width / 2) <= 1;
+            }));
+        }
+        await page.setViewportSize({ width: 1320, height: 820 });
+        for (const [name, series] of [['load', 3], ['bandwidth', 2], ['connections', 3]]) {
+            await page.goto(base + 'admin/status/realtime/' + name);
+            const plot = page.locator('.ag-rt-plot:visible').first();
+            await plot.waitFor();
+            await page.waitForFunction(() => Array.from(document.querySelectorAll('.ag-rt-plot')).some(el =>
+                el.offsetWidth > 0 && el.querySelector('.ag-rt-trace')?.points.numberOfItems > 2));
+            assert.equal(await plot.locator('.ag-rt-trace').count(), series);
+            assert.equal(await plot.locator('..').locator('.ag-rt-stats tr').count(), series);
+        }
+        await page.goto(base + 'admin/system/admin/sshkeys');
+        const keyRow = page.locator('#view .cbi-dynlist > .add-item');
+        await keyRow.waitFor();
+        for (const width of [1320, 320]) {
+            await page.setViewportSize({ width, height: 820 });
+            assert.ok(await keyRow.evaluate(el => {
+                const field = el.querySelector('input').getBoundingClientRect(), button = el.querySelector('button');
+                const action = button.getBoundingClientRect();
+                return Math.abs(field.top - action.top) <= 1 && field.right < action.left &&
+                    action.right <= el.getBoundingClientRect().right + 1 && getComputedStyle(button).whiteSpace === 'nowrap';
             }));
         }
         await page.setViewportSize({ width: 1320, height: 820 });

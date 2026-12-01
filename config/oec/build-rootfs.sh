@@ -24,10 +24,10 @@ mkdir -p "$builder/packages" "$builder/files/etc/openclash/core"
 
 # Install the same architecture-independent theme distributed by its upstream.
 theme=luci-theme-apioai-wrt-ui
-theme_version=1.4.1-r1
+theme_version=1.4.4-r1
 theme_apk="$theme-$theme_version.apk"
 fetch "https://github.com/mwyou/apioai-wrt-ui/releases/download/v${theme_version%-r*}/$theme_apk" \
-    "$builder/packages/$theme_apk" adfd3c5008840e0fbf082bd1f181aebb3cb4cf675cf994f5aa2fead5f8a0d0d8
+    "$builder/packages/$theme_apk" 31b9d76d60b6bb9c74b1518594c2bd2b56274edfe5230ebb1d9cb4adf471332e
 
 # Preserve the LuCI collection's server, protocols and admin modules while
 # depending on the standalone OEC theme.
