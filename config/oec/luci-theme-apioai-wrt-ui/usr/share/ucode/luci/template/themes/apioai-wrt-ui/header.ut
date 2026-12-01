@@ -18,14 +18,13 @@
   <aside class="ag-sidebar ag-glass">
     <a class="ag-brand" href="{{ dispatcher.build_url('admin') }}"><span class="ag-mark" aria-hidden="true"></span><span><b>{{ entityencode(hostname, true) }}</b><small>LuCI 控制台</small></span></a>
     <nav id="ag-nav" aria-label="主导航"></nav>
-    <div class="ag-signature">apioai-wrt-ui</div>
   </aside>
   <main id="maincontent" tabindex="-1" class="ag-main">
-    <header class="ag-heading"><div><small>LuCI</small><h1>{{ entityencode(title, true) }}</h1></div>
+    <header class="ag-heading"><h1>{{ entityencode(title, true) }}</h1>
       <div class="ag-tools"><span id="indicators"></span><button type="button" class="ag-round" id="ag-toggle-look" aria-label="切换深浅外观"><i class="ag-icon i-circle-half" aria-hidden="true"></i></button></div>
     </header>
     {% if (getuid() == 0 && getspnam('root')?.pwdp === ''): %}
-    <div class="alert-message warning"><strong>{{ _('No password set!') }}</strong>
+    <div class="alert-message warning ag-password-note"><strong>{{ _('No password set!') }}</strong>
       {% if (dispatcher.lookup('admin/system/admin')): %}<a href="{{ dispatcher.build_url('admin/system/admin') }}">{{ _('Go to password configuration...') }}</a>{% endif %}
     </div>{% endif %}
     <noscript><p class="alert-message error">{{ _('You must enable JavaScript in your browser or LuCI will not work properly.') }}</p></noscript>

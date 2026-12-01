@@ -15,6 +15,7 @@ const interfacesCall = rpc.declare({
     expect: { interface: [] }
 });
 const modeCall = rpc.declare({ object: 'oecwrt.mode', method: 'read' });
+const leasesCall = rpc.declare({ object: 'luci-rpc', method: 'getDHCPLeases' });
 const optional = (request, fallback) => L.resolveDefault(request, fallback);
 const icon = (name) => E('i', { class: 'ag-icon i-' + name, 'aria-hidden': 'true' });
 const panel = (title, content, right) =>
@@ -39,6 +40,26 @@ function bytes(value) {
 }
 function address(iface) {
     return iface?.['ipv4-address']?.[0]?.address;
+}
+function gateway(iface) {
+    return iface?.route?.find((route) => route.target === '0.0.0.0' && +route.mask === 0)?.nexthop;
+}
+function leaseTime(seconds) {
+    if (seconds === false) return '永久';
+    const minutes = Math.ceil(seconds / 60);
+    const hours = Math.floor(minutes / 60);
+    return hours ? hours + ' 小时 ' + (minutes % 60) + ' 分' : minutes + ' 分';
+}
+function leaseTable(leases) {
+    const headings = ['主机名 / MAC', 'IPv4 地址', '剩余时间'];
+    const rows = leases.map((lease) => {
+        const host = lease.hostname && lease.hostname !== '*' ? lease.hostname : lease.macaddr || blank;
+        return E('tr', {}, [host, lease.ipaddr, leaseTime(lease.expires)].map((text) => E('td', {}, [text])));
+    });
+    return E('table', { class: 'ag-lease-table', 'aria-label': 'IPv4 DHCP 租约' }, [
+        E('thead', {}, [E('tr', {}, headings.map((text) => E('th', { scope: 'col' }, [text])))]),
+        E('tbody', {}, rows)
+    ]);
 }
 function duration(s) {
     if (!Number.isFinite(s)) return blank;
@@ -228,35 +249,28 @@ return view.extend({
             optional(boardCall(), {}),
             snapshot(),
             optional(fs.read(historyFile), ''),
+            optional(leasesCall(), null),
             optional(uci.load('dhcp'), null)
         ]);
     },
-    render([board, initial, history]) {
+    render([board, initial, history, initialLeases]) {
         const chart = makeChart(),
             ip = E('strong'),
             modeName = E('strong'),
             age = E('strong'),
-            foot = E('span');
+            foot = E('span'),
+            nextHop = E('dd'),
+            dns = E('dd');
         function fact(label, value) {
             return E('div', {}, [E('small', {}, [label]), value]);
         }
-        const hero = E('article', { class: 'ag-hero ag-glass' }, [
-            E(
-                'div',
-                { class: 'ag-hero-art', 'aria-hidden': 'true' },
-                ['aura', 'ring ag-ring-back', 'ring ag-ring-front', 'shine'].map((s) =>
-                    E('div', { class: 'ag-' + s })
-                )
-            ),
-            E('div', { class: 'ag-hero-content' }, [
-                E('span', { class: 'ag-status-chip' }, [E('b'), '设备在线']),
-                E('h2', {}, [board.hostname || blank]),
-                E('p', {}, [[board.model, board.kernel].filter(Boolean).join(' · ')]),
-                E('div', { class: 'ag-hero-facts' }, [
-                    fact('管理地址', ip),
-                    fact('工作模式', modeName),
-                    fact('运行时间', age)
-                ])
+        const identity = E('div', { class: 'ag-hero-content' }, [
+            E('h2', {}, [board.hostname || blank]),
+            E('p', {}, [[board.model, board.kernel].filter(Boolean).join(' · ')]),
+            E('div', { class: 'ag-hero-facts' }, [
+                fact('管理地址', ip),
+                fact('工作模式', modeName),
+                fact('运行时间', age)
             ])
         ]);
         const state = {};
@@ -270,14 +284,13 @@ return view.extend({
             ]);
             state[key] = { sub, badge };
             row.addEventListener('click', () => {
-                const ifc = state[key].iface,
-                    def = ifc?.route?.find((r) => r.target === '0.0.0.0' && +r.mask === 0);
+                const ifc = state[key].iface;
                 const entries = [
                     ['接口', ifc?.interface],
                     ['网络设备', ifc?.l3_device || ifc?.device],
                     ['协议', ifc?.proto],
                     ['IPv4', address(ifc)],
-                    ['网关', def?.nexthop]
+                    ['网关', gateway(ifc)]
                 ];
                 ui.showModal(title, [
                     E(
@@ -295,8 +308,10 @@ return view.extend({
         const ports = panel('网络接口', [
             port('wan', 'USB WAN', 'usb-symbol', 'mint'),
             port('lan', '有线 LAN', 'ethernet', 'lilac'),
+            E('dl', { class: 'ag-upstream' }, [E('dt', {}, ['上游网关']), nextHop, E('dt', {}, ['DNS']), dns]),
             E('div', { class: 'ag-card-foot' }, [icon('hdd-network'), foot])
         ]);
+        ports.classList.add('ag-ports');
         const meters = {};
         function resource(name, label, glyph) {
             const value = E('strong'),
@@ -304,19 +319,43 @@ return view.extend({
             meters[name] = { value, bar };
             return E('div', {}, [E('span', {}, [icon(glyph), label]), value, bar]);
         }
-        const resources = panel(
-            '设备资源',
-            [
-                E('div', { class: 'ag-resource-list' }, [
-                    resource('cpu', 'CPU 使用率', 'cpu'),
-                    resource('mem', '内存', 'memory'),
-                    resource('root', '系统存储', 'device-ssd')
-                ])
-            ],
-            E('a', { href: L.url('admin', 'status', 'oecdetails'), class: 'ag-resources-link' }, [
-                '系统详情 ›'
+        const resources = E('section', { class: 'ag-resources', 'aria-label': '设备资源' }, [
+            E('div', { class: 'ag-card-head' }, [
+                E('h3', {}, ['设备资源']),
+                E('a', { href: L.url('admin', 'status', 'oecdetails'), class: 'ag-resources-link' }, ['系统详情 ›'])
+            ]),
+            E('div', { class: 'ag-resource-list' }, [
+                resource('cpu', 'CPU 使用率', 'cpu'),
+                resource('mem', '内存', 'memory'),
+                resource('root', '系统存储', 'device-ssd')
             ])
-        );
+        ]);
+        const hero = E('article', { class: 'ag-hero ag-glass' }, [identity, resources]);
+        const leaseBody = E('div'), leaseCount = E('span', { class: 'ag-muted' });
+        const leasesPanel = panel('IPv4 DHCP 租约', [leaseBody], leaseCount);
+        function showLeases(result) {
+            const raw = result?.dhcp_leases;
+            if (!Array.isArray(raw)) {
+                leaseCount.textContent = '';
+                leaseBody.replaceChildren(E('p', { class: 'ag-note' }, ['暂时无法读取租约']));
+                return;
+            }
+            const activeLeases = raw.filter((lease) => lease.ipaddr && (lease.expires === false || lease.expires > 0));
+            leaseCount.textContent = activeLeases.length + ' 条';
+            if (!activeLeases.length) {
+                leaseBody.replaceChildren(E('p', { class: 'ag-note' }, ['当前没有有效的 IPv4 租约']));
+                return;
+            }
+            leaseBody.replaceChildren(leaseTable(activeLeases.slice(0, 3)));
+            if (activeLeases.length > 3) {
+                const more = E('button', { class: 'ag-more', type: 'button' }, ['查看全部租约']);
+                more.addEventListener('click', () => ui.showModal('IPv4 DHCP 租约', [
+                    leaseTable(activeLeases),
+                    E('div', { class: 'right' }, [E('button', { type: 'button', class: 'btn', click: ui.hideModal }, ['关闭'])])
+                ]));
+                leaseBody.append(more);
+            }
+        }
         function meter(key, text, percent) {
             const m = meters[key];
             m.value.textContent = text;
@@ -344,12 +383,16 @@ return view.extend({
             ]) {
                 const s = state[key];
                 s.iface = port;
-                s.sub.textContent = port?.l3_device || port?.device || blank;
+                s.sub.textContent = [port?.l3_device || port?.device, address(port)].filter(Boolean).join(' · ') || blank;
                 s.badge.textContent =
                     key === 'wan' && known && !router ? '未启用' : port?.up ? '在线' : '未连接';
                 s.badge.classList.toggle('ag-idle', s.badge.textContent !== '在线');
             }
             const dhcp = uci.get('dhcp', 'lan');
+            const upstream = router ? wan : lan;
+            nextHop.textContent = gateway(upstream) || blank;
+            dns.textContent = upstream?.['dns-server']?.join(' · ') || blank;
+            leasesPanel.hidden = !router || !dhcp || dhcp.ignore === '1';
             foot.textContent =
                 !known || !dhcp
                     ? '下游 DHCP 状态未知'
@@ -375,12 +418,14 @@ return view.extend({
         }
         chart.data(history);
         update(initial);
+        showLeases(initialLeases);
         poll.add(() => snapshot().then(update), 10);
         poll.add(() => optional(fs.read(historyFile), '').then(chart.data), 60);
+        poll.add(() => leasesPanel.hidden ? Promise.resolve() : optional(leasesCall(), null).then(showLeases), 60);
         return E('div', { id: 'ag-dashboard', class: 'ag-dashboard' }, [
             hero,
             E('div', { class: 'ag-overview-grid' }, [chart.node, ports]),
-            resources
+            leasesPanel
         ]);
     },
     handleSaveApply: null,

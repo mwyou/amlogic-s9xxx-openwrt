@@ -36,7 +36,16 @@ const base = 'http://127.0.0.1:8081/cgi-bin/luci/';
         const dashboard = page.locator('#ag-dashboard');
         await dashboard.getByText('192.168.1.1', { exact: true }).waitFor();
         assert.equal(await page.locator('.ag-heading h1').innerText(), '状态总览');
+        const sidebar = page.locator('.ag-sidebar');
+        const edges = await sidebar.evaluate((el) => {
+            const rect = el.getBoundingClientRect();
+            return [rect.top, innerHeight - rect.bottom];
+        });
+        assert.ok(edges.every((gap) => gap >= 12 && gap <= 28), 'Desktop sidebar should fill the viewport');
+        assert.equal(await sidebar.getByText('apioai-wrt-ui', { exact: true }).count(), 0);
         await dashboard.getByText('下游 DHCP 已启用').waitFor();
+        await dashboard.locator('.ag-hero .ag-resource-list meter').first().waitFor();
+        await dashboard.locator('.ag-lease-table').getByText(process.env.OEC_TEST_LEASE, { exact: true }).waitFor();
         await page.locator('#ag-nav a[href$="/admin/network/network"]').waitFor();
         await page.getByRole('button', { name: '6 小时', exact: true }).click();
         assert.equal(
@@ -54,6 +63,7 @@ const base = 'http://127.0.0.1:8081/cgi-bin/luci/';
         if (shots) await page.screenshot({ path: path.join(shots, 'desktop.png') });
         await page.setViewportSize({ width: 390, height: 844 });
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        assert.ok(await sidebar.evaluate((el) => el.offsetHeight < 90 && innerHeight - el.getBoundingClientRect().bottom < 20));
         if (shots) await page.screenshot({ path: path.join(shots, 'mobile.png') });
         await page.locator('#ag-nav a[href$="/admin/system/apioai"]').click();
         await page.locator('#ag-look').selectOption('dark');

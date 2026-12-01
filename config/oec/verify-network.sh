@@ -172,7 +172,7 @@ exercise_wired_roles() {
     submit_mode '{"mode":"router","ip":"192.168.1.1","mask":"255.255.255.0","start":"192.168.1.1","end":"192.168.1.30"}' | jq -e 'has("error")'
     guest /etc/init.d/apioai-traffic start
     await_check 'first real USB traffic sample' guest test -s /tmp/apioai-traffic/history
-    node config/oec/verify-theme.cjs < "$root/tmp/ci-password"
+    OEC_TEST_LEASE=$(cut -d' ' -f1 "$root/tmp/client-lease") node config/oec/verify-theme.cjs < "$root/tmp/ci-password"
     await_check 'browser-applied routing profile' guest flock -n /var/lock/oec-mode.lock true
     await_check 'custom router address' has_address 192.168.22.1/25
     client_lease
