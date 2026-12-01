@@ -82,7 +82,7 @@ jobs:
           sudo bash config/oec/verify-image.sh "${images[0]}" "$OEC_KERNEL"
           sudo mv -- "${images[0]}" results/
           sudo chown -R "$(id -u):$(id -g)" results
-          (cd results && sha256sum *.img.gz > SHA256SUMS)
+          (cd results && sha256sum *.img.gz OECWRT-LuCI-events-cpu.tar.gz > SHA256SUMS)
 
       - uses: actions/upload-artifact@v7
         with:

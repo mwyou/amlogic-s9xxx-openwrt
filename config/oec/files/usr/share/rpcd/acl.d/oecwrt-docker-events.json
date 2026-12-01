@@ -1,0 +1,7 @@
+{
+	"luci-app-dockerman": {
+		"read": {
+			"file": { "/usr/libexec/oec-docker-events": [ "exec" ] }
+		}
+	}
+}

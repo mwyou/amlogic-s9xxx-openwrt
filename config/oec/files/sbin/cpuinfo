@@ -1,0 +1,25 @@
+#!/bin/sh
+
+compatible=/proc/device-tree/compatible
+if [ -r "$compatible" ] && tr '\000' '\n' < "$compatible" | grep -Fxq rockchip,rk3566; then
+	name='Rockchip RK3566 (ARM Cortex-A55)'
+else
+	name=$(awk -F ': *' '/^model name[[:space:]]*:/ { print $2; exit }' /proc/cpuinfo)
+	[ -n "$name" ] || name=$(uname -m)
+fi
+cores=$(grep -c '^processor[[:space:]]*:' /proc/cpuinfo)
+printf '%s x %s' "$name" "$cores"
+
+policy=/sys/devices/system/cpu/cpufreq/policy0
+freq=
+for path in "$policy/cpuinfo_cur_freq" "$policy/scaling_cur_freq"; do
+	[ -r "$path" ] || continue
+	freq=$(awk '/^[0-9]+$/ { printf "%.0fMHz", $1 / 1000 }' "$path")
+	[ -z "$freq" ] || break
+done
+thermal=/sys/class/thermal/thermal_zone0/temp
+temp=
+[ ! -r "$thermal" ] || temp=$(awk '/^-?[0-9]+$/ { printf "%.1f°C", $1 / 1000 }' "$thermal")
+if [ -n "$freq$temp" ]; then
+	printf ' (%s%s%s)' "$freq" "${freq:+${temp:+, }}" "$temp"
+fi

@@ -81,6 +81,17 @@ echo 'Authenticated LuCI route loaded the embedded DockerMan Compose view'
 [ "$(uci -q get dockerd.globals.data_root)" = /opt/docker/ ]
 docker version --format 'ARM64 Docker server {{.Server.Version}}, client {{.Client.Version}}'
 docker compose version
+events_page="$base/cgi-bin/luci/admin/services/dockerman/events"
+curl -fsS -b /tmp/cookies "$events_page" | grep -Fq "instantiateView('dockerman/events')"
+curl -fsS "$base/luci-static/resources/view/dockerman/events.js" | cmp - /www/luci-static/resources/view/dockerman/events.js
+event_history() {
+	local payload
+	payload=$(jq -nc --arg sid "$session" \
+		'{jsonrpc:"2.0",id:1,method:"call",params:[$sid,"file","exec",{command:"/usr/libexec/oec-docker-events"}]}')
+	curl -fsS --max-time 12 -H 'Content-Type: application/json' --data-binary "$payload" "$base/ubus/" |
+		jq -r 'if .result[0] == 0 and .result[1].code == 0 then .result[1].stdout // "" else error(tostring) end'
+}
+event_history > /tmp/initial-events.ndjson
 data_root=$(docker info --format '{{.DockerRootDir}}')
 [ "${data_root%/}" = /opt/docker ]
 jq -e '.iptables and .["ip-forward-no-drop"]' /tmp/dockerd/daemon.json
@@ -150,6 +161,9 @@ docker exec "$container" /bin/busybox echo 'Container started via the LuCI Compo
 panel ps "$project" | jq -e '.output | contains("running")' >/dev/null
 run_job stop
 [ "$(docker inspect --format '{{.State.Status}}' "$container")" = exited ]
+event_history > /tmp/stopped-events.ndjson
+jq -es --arg id "$container" 'any(.[]; .Type == "container" and .Action == "die" and (.Actor.ID | startswith($id)))' /tmp/stopped-events.ndjson >/dev/null
+echo 'Authenticated Docker Events history returned within deadline and contains the container exit'
 run_job deploy
 [ "$(docker inspect --format '{{.State.Running}}' "$container")" = true ]
 printf 'Verified ARM64 Docker, data root %s, Compose YAML save/read, validation, deploy, status, stop and restart.\n' "$data_root"

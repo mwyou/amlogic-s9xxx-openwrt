@@ -44,6 +44,24 @@ for module in veth bridge overlay xt_addrtype; do
     modinfo -b "$root" -k "$kernel_release" "$module" >/dev/null
 done
 test -x "$root/usr/libexec/rpcd/oecwrt.compose"
+test -x "$root/usr/libexec/oec-docker-events"
+test -x "$root/sbin/cpuinfo"
+jq -e '."luci-app-dockerman".read.file["/usr/libexec/oec-docker-events"] == ["exec"]' \
+    "$root/usr/share/rpcd/acl.d/oecwrt-docker-events.json" >/dev/null
+cpu_fixture="$work/cpu"
+mkdir -p "$cpu_fixture/policy0" "$cpu_fixture/thermal_zone0"
+fdtget -t s "$work/boot/dtb/rockchip/rk3566-wxy-oec-turbo-4g.dtb" / compatible | tr ' ' '\0' > "$cpu_fixture/compatible"
+for core in 0 1 2 3; do echo "processor : $core"; done > "$cpu_fixture/cpuinfo"
+echo 1416000 > "$cpu_fixture/policy0/scaling_cur_freq"
+echo 34400 > "$cpu_fixture/thermal_zone0/temp"
+sed -e "s|/proc/device-tree/compatible|$cpu_fixture/compatible|g" -e "s|/proc/cpuinfo|$cpu_fixture/cpuinfo|g" \
+    -e "s|/sys/devices/system/cpu/cpufreq|$cpu_fixture|g" -e "s|/sys/class/thermal|$cpu_fixture|g" \
+    "$root/sbin/cpuinfo" > "$work/cpuinfo-test.sh"
+[[ $(sh "$work/cpuinfo-test.sh") == 'Rockchip RK3566 (ARM Cortex-A55) x 4 (1416MHz, 34.4°C)' ]]
+hotfix=(sbin/cpuinfo usr/libexec/oec-docker-events usr/share/rpcd/acl.d/oecwrt-docker-events.json
+    www/luci-static/resources/view/dockerman/events.js)
+for path in "${hotfix[@]}"; do cmp "config/oec/files/$path" "$root/$path"; done
+tar -C "$root" -czf results/OECWRT-LuCI-events-cpu.tar.gz "${hotfix[@]}"
 jq -e '."admin/services/dockerman/compose".action.path == "dockerman/compose"' \
     "$root/usr/share/luci/menu.d/oecwrt-compose.json" >/dev/null
 bash config/oec/verify-front-led.sh "$work/boot/dtb/rockchip/rk3566-wxy-oec-turbo-4g.dtb" "$root" "$kernel_release" "$work"

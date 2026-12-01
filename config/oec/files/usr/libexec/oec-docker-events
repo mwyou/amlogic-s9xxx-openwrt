@@ -1,0 +1,38 @@
+#!/bin/sh
+# Return one Docker event history snapshot. Run in a file.exec child so the
+# synchronous Docker ubus plugin never has to wait on an event stream.
+[ "$#" -eq 0 ] || exit 2
+. /lib/functions.sh
+config_load dockerd
+config_get host globals hosts_ITEM1
+[ -n "$host" ] || config_get host globals hosts
+config_get version globals api_version
+set -e
+case "${host:-/var/run/docker.sock}" in
+	/*|unix://*)
+		socket=${host:-/var/run/docker.sock}
+		set -- --unix-socket "${socket#unix://}"
+		base=http://localhost
+		;;
+	tcp://*|tcp6://*|inet://*|inet6://*)
+		address=${host#*://}
+		case "$address" in *:2376) base="https://$address" ;; *) base="http://$address" ;; esac
+		set --
+		;;
+	http://*|https://*) base=$host; set -- ;;
+	*) echo 'Unsupported Docker host' >&2; exit 1 ;;
+esac
+
+request() {
+	curl -q --noproxy '*' --fail --silent --show-error --connect-timeout 2 --max-time 4 "$@"
+}
+
+# Docker's HTTP Date is UTC, including when the socket points at a remote
+# daemon. An absolute timestamp from the browser can be hours in its future.
+stamp=$(request "$@" --head --output /dev/null --write-out '%header{date}' "$base/_ping")
+until=$(LC_ALL=C date -u -D '%a, %d %b %Y %H:%M:%S GMT' -d "$stamp" +%s)
+[ "$until" -gt 0 ] || { echo 'Invalid Docker server time' >&2; exit 1; }
+# Include events created during the current second. Docker can wait at most
+# the rest of that second when its clock is stable; curl enforces a deadline.
+request "$@" --max-filesize 524288 -H 'Accept: application/x-ndjson' \
+	"$base${version:+/${version#/}}/events?since=0&until=$until.999999999"
