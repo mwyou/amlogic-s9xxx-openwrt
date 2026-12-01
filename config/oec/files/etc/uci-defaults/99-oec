@@ -42,7 +42,6 @@ set firewall.oec_home.output='ACCEPT'
 set firewall.oec_home.forward='ACCEPT'
 set firewall.oec_home.masq='1'
 set luci.main.lang='zh_cn'
-set luci.main.mediaurlbase='/luci-static/argon'
 commit system
 commit network
 commit dhcp

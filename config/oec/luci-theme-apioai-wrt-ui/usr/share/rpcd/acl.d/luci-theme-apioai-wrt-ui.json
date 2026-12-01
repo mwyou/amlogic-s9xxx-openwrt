@@ -1,0 +1,30 @@
+{
+  "luci-theme-apioai-wrt-ui": {
+    "description": "Read OEC dashboard statistics",
+    "read": {
+      "ubus": {
+        "system": [
+          "board",
+          "info"
+        ],
+        "luci": [
+          "getCPUUsage"
+        ],
+        "network.interface": [
+          "dump"
+        ],
+        "oecwrt.mode": [
+          "read"
+        ],
+        "file": [
+          "read"
+        ]
+      },
+      "file": {
+        "/tmp/apioai-traffic/history": [
+          "read"
+        ]
+      }
+    }
+  }
+}

@@ -111,6 +111,11 @@ jobs:
         with:
           pattern: oec-release-*
           path: results
+      - name: Install headless Chromium for the LuCI tests
+        run: |
+          npm install --prefix "$RUNNER_TEMP/apioai-browser" --ignore-scripts --no-audit --no-fund playwright-core@1.65.1
+          PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/apioai-browser/browsers" \
+            "$RUNNER_TEMP/apioai-browser/node_modules/.bin/playwright-core" install --with-deps --only-shell chromium
       - name: Test LuCI routing profiles, DHCP, Docker Compose and fw4 on ARM64
         run: |
           sudo apt-get update -qq
@@ -121,8 +126,15 @@ jobs:
             (cd "$dir" && sha256sum -c SHA256SUMS)
             images=("$dir"/*_k"$series".*_*.img.gz)
             [[ ${#images[@]} == 1 ]]
-            sudo unshare --mount --net --pid --uts --fork --kill-child bash config/oec/verify-compose.sh "${images[0]}"
+            sudo env NODE_PATH="$RUNNER_TEMP/apioai-browser/node_modules" \
+              PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/apioai-browser/browsers" OEC_UI_SHOTS="$RUNNER_TEMP/apioai-ui/$series" \
+              unshare --mount --net --pid --uts --fork --kill-child bash config/oec/verify-compose.sh "${images[0]}"
           done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: apioai-luci-browser
+          path: ${{ runner.temp }}/apioai-ui/
+          retention-days: 1
       - name: Publish both checked images in one release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -136,4 +148,4 @@ jobs:
           tag="OEC_ImmortalWrt_25.12.2_${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
           gh release create "$tag" release/* --target "$GITHUB_SHA" \
             --title "OECWRT · ImmortalWrt 25.12.2 · RK35xx 6.1 / 6.12 · #${GITHUB_RUN_NUMBER}" \
-            --notes "适用于原装 eMMC 的网心云 OEC。两份镜像使用同一套插件和路由配置，文件名标明具体内核版本。packages.json 和 usb-net-drivers.txt 对应 6.1，带 -6.12 的清单对应 6.12。首次开机默认主路由，有线管理地址 192.168.1.1。工作模式可在「网络 → 工作模式」切换，Docker 编排位于「服务 → Dockerman JS → 编排」。两份镜像的用户空间均已在 ARM64 虚拟网络验证，手机 USB 共享留待实机对照。"
+            --notes "适用于原装 eMMC 的网心云 OEC。两份镜像均默认使用 apioai-wrt-ui 液态玻璃主题，内置淡粉色外观和本地登录壁纸。首次开机默认主路由，有线管理地址 192.168.1.1。通过「全部菜单」可打开所有 LuCI 插件，包括 Docker 编排。packages.json 和 usb-net-drivers.txt 对应 6.1，带 -6.12 的清单对应 6.12。两份镜像均已在 ARM64 虚拟网络验证 LuCI 登录、网络模式、Docker 与 fw4。"

@@ -94,7 +94,11 @@ file "$root/etc/openclash/core/clash_meta" | grep -i 'aarch64'
 apk="$repo/oec-imagebuilder/staging_dir/host/bin/apk"
 "$apk" --root "$root" --no-network query --format json --fields name,version --all-matches --installed '*' > results/packages.json
 jq -r '.[] | .name' results/packages.json | sort -u > "$work/names"
-[[ $(grep '^luci-theme-' "$work/names") == luci-theme-argon ]]
+[[ $(grep '^luci-theme-' "$work/names" | sort) == $'luci-theme-apioai-wrt-ui\nluci-theme-argon' ]]
+[[ -L "$root/etc/rc.d/S98apioai-traffic" && -x "$root/usr/libexec/apioai-traffic" ]]
+for file in glass.css icons.woff2 appearance.js; do
+    cmp "config/oec/luci-theme-apioai-wrt-ui/www/luci-static/apioai-wrt-ui/$file" "$root/www/luci-static/apioai-wrt-ui/$file"
+done
 [[ -d "$root/www/luci-static/argon" && ! -e "$root/www/luci-static/bootstrap" ]]
 bash config/oec/verify-settings.sh "$root" "$work"
 # Exercise the legacy notification in the actual packaged LuCI module.

@@ -1,0 +1,9 @@
+    </div>
+  </main>
+</div>
+<dialog id="ag-menu-dialog" class="ag-dialog" aria-labelledby="ag-menu-heading">
+  <header><h2 id="ag-menu-heading">全部菜单</h2><button type="button" class="ag-round" aria-label="关闭菜单"><i class="ag-icon i-x" aria-hidden="true"></i></button></header>
+  <nav id="ag-tree" aria-label="全部 LuCI 页面"></nav>
+</dialog>
+<script>L.require('menu-apioai-wrt-ui');</script>
+</body></html>

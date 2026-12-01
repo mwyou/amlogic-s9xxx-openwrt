@@ -1,0 +1,11 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex,nofollow">
+<title>{{ entityencode(title || 'LuCI', true) }} · {{ entityencode(hostname, true) }}</title>
+<link rel="icon" href="{{ media }}/../argon/favicon.ico">
+<link rel="stylesheet" href="{{ media }}/../argon/css/cascade.css">
+<link id="ag-base-dark" rel="stylesheet" href="{{ media }}/../argon/css/dark.css" media="(prefers-color-scheme: dark)">
+<link rel="stylesheet" href="{{ media }}/icons.css?v=1">
+<link rel="stylesheet" href="{{ media }}/glass.css?v=1">
+<script src="{{ media }}/appearance.js?v=1"></script>

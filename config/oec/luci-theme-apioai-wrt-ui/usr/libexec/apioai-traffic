@@ -1,0 +1,34 @@
+#!/bin/sh
+# All samples live in tmpfs. Interface changes and counter resets start a new interval.
+umask 077
+dir=/tmp/apioai-traffic
+mkdir -p "$dir" || exit 1
+touch "$dir/history" || exit 1
+last_key=
+interval=5
+while :; do
+    role=wan
+    case "$(uci -q get network.lan.oec_mode)" in dhcp|static) role=oec_home ;; esac
+    dev=$(ubus -t 2 call "network.interface.$role" status 2>/dev/null | jsonfilter -e '@.l3_device')
+    key=
+    case "$dev" in ''|*[!a-zA-Z0-9_.:-]*) ;; *)
+        net="/sys/class/net/$dev"
+        if read -r idx < "$net/ifindex" && read -r rx < "$net/statistics/rx_bytes" && read -r tx < "$net/statistics/tx_bytes"; then
+            key="$role:$idx"
+        fi ;;
+    esac
+    read -r uptime idle < /proc/uptime
+    now=${uptime%.*}
+    if [ -n "$key" ] && [ "$key" = "$last_key" ]; then
+        dt=$((now - last_time))
+        if [ "$dt" -gt 0 ] && [ "$dt" -le 125 ] && [ "$rx" -ge "$last_rx" ] && [ "$tx" -ge "$last_tx" ]; then
+            # Keep at most one day plus the initial short sample, and publish atomically.
+            if { tail -n 1440 "$dir/history" && printf '%s %s %s %s %s\n' "$now" "$dt" "$role" "$(((rx-last_rx)*8/dt))" "$(((tx-last_tx)*8/dt))"; } > "$dir/next"; then
+                mv "$dir/next" "$dir/history"
+            fi
+            interval=60
+        fi
+    fi
+    last_key=$key; last_time=$now; last_rx=$rx; last_tx=$tx
+    sleep "$interval"
+done

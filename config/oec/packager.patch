@@ -36,7 +36,7 @@
      mkdir -p .reserved boot run
 +
 +    # Set the installed LuCI default before the first-boot scripts run.
-+    sed -i 's|/luci-static/bootstrap|/luci-static/argon|' etc/config/luci
++    sed -i -E '/option[[:space:]]+mediaurlbase/s@/luci-static/(bootstrap|argon)@/luci-static/apioai-wrt-ui@' etc/config/luci
 +
 +    # LuCI and ubus read openwrt_release; standard Linux clients read os-release.
 +    sed -i -e '/^DISTRIB_ID=/s/ImmortalWrt/OECWRT/' -e '/^DISTRIB_DESCRIPTION=/s/ImmortalWrt/OECWRT/' etc/openwrt_release

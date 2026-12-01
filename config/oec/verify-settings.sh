@@ -6,7 +6,7 @@ root=$1
 work=$2
 uci() { qemu-aarch64-static -L "$root" "$root/sbin/uci" -q -c "$root/etc/config" "$@"; }
 
-[[ $(uci get luci.main.mediaurlbase) == /luci-static/argon ]]
+[[ $(uci get luci.main.mediaurlbase) == /luci-static/apioai-wrt-ui ]]
 [[ $(uci get 'argon.@global[0].primary') == '#F4B9BD' ]]
 [[ $(uci get 'argon.@global[0].dark_primary') == '#F8CECF' ]]
 [[ $(uci get 'argon.@global[0].mode') == normal ]]

@@ -1,0 +1,70 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { chromium } = require('playwright-core');
+const base = 'http://127.0.0.1:8081/cgi-bin/luci/';
+
+(async () => {
+    const password = fs.readFileSync(0, 'utf8');
+    const browser = await chromium.launch({ args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+    try {
+        const page = await browser.newPage({ viewport: { width: 1320, height: 820 }, colorScheme: 'light' });
+        page.setDefaultTimeout(35000);
+        const errors = [];
+        page.on('pageerror', (e) => errors.push(e.message));
+        await page.goto(base + 'admin/status/overview');
+        assert.equal(await page.locator('body.ag-auth').count(), 1);
+        await page.locator('[name=luci_username]').fill('root');
+        await page.locator('[name=luci_password]').fill(password);
+        await page.locator('form button[type=submit]').click();
+        const dashboard = page.locator('#ag-dashboard');
+        await dashboard.getByText('192.168.1.1', { exact: true }).waitFor();
+        await dashboard.getByText('下游 DHCP 已启用').waitFor();
+        await page.locator('#ag-nav a[href$="/admin/network/network"]').waitFor();
+        await page.getByRole('button', { name: '6 小时', exact: true }).click();
+        assert.equal(
+            await page.getByRole('button', { name: '6 小时', exact: true }).getAttribute('aria-pressed'),
+            'true'
+        );
+        await dashboard.getByText(/已采样/).waitFor();
+        await dashboard.getByRole('button', { name: /USB WAN/ }).click();
+        await page.locator('#modal_overlay').getByText('usb0', { exact: true }).waitFor();
+        await page.getByRole('button', { name: '关闭', exact: true }).click();
+        await page.locator('#ag-nav button').click();
+        const menu = page.locator('#ag-menu-dialog');
+        assert.ok(await menu.locator('a[href$="/admin/services/dockerman/compose"]').count());
+        await page.keyboard.press('Escape');
+        const shots = process.env.OEC_UI_SHOTS;
+        if (shots) {
+            fs.mkdirSync(shots, { recursive: true });
+            await page.screenshot({ path: path.join(shots, 'desktop.png') });
+        }
+        await page.setViewportSize({ width: 390, height: 844 });
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        if (shots) await page.screenshot({ path: path.join(shots, 'mobile.png') });
+        await page.locator('#ag-nav a[href$="/admin/system/apioai"]').click();
+        await page.locator('#ag-look').selectOption('dark');
+        await page.locator('#ag-reduce').check();
+        await page.reload();
+        assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
+        assert.equal(await page.locator('html').getAttribute('data-solid'), 'true');
+        await page.locator('#ag-nav a[href$="/admin/network/oecmode"]').click();
+        await page.locator('#oec-mode-routerIp').fill('192.168.22.1');
+        await page.locator('#oec-mode-routerMask').fill('255.255.255.128');
+        await page.locator('#oec-mode-start').fill('192.168.22.11');
+        await page.locator('#oec-mode-end').fill('192.168.22.29');
+        await page.getByRole('button', { name: '保存并应用' }).click();
+        await page.getByText('已保存，8 秒后应用。', { exact: false }).waitFor();
+        assert.deepEqual(errors, []);
+        console.log(
+            'Verified real LuCI login, dashboard telemetry and history, plugin navigation, mobile appearance and routing form'
+        );
+    } finally {
+        await browser.close();
+    }
+})().catch((e) => {
+    console.error(e);
+    process.exitCode = 1;
+});

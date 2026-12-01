@@ -14,7 +14,8 @@ OECWRT 基于 ImmortalWrt 25.12.2，适用于 RK3566、原装 eMMC 的网心云 
 
 点击 **保存并应用** 后有 8 秒换线。旁路模式关闭 OEC 的下游 DHCP 和 IPv6 路由通告。需要经 OEC 转发的设备可以单独将 IPv4 网关设为 OEC 的管理地址。
 
-- 系统名称和默认主机名为 `OECWRT`，硬件型号为 `OEC`。Argon 默认随系统切换深浅模式，浅色用 `#F4B9BD`，深色用 `#F8CECF`。登录背景使用固件内置的 `wallhaven-e8r75w.png`，断网时也能显示。配色可在 Argon 设置中调整。
+- 系统名称和默认主机名为 `OECWRT`，硬件型号为 `OEC`。默认 LuCI 主题 `apioai-wrt-ui` 使用淡粉色和本地登录壁纸 `wallhaven-e8r75w.png`。电脑显示侧栏，手机显示底部导航。「全部菜单」可访问已授权的 LuCI 页面。「外观设置」可切换深浅色或降低透明度，偏好保存在当前浏览器。系统设置中也可以选回 Argon。
+- 状态总览显示管理地址、接口、内存和磁盘的实测值。流量图按当前上游接口统计最近 1、6 或 24 小时的平均收发速率。每分钟的样本保存在路由器内存，重启后重新累计，断连时段留空。
 - 系统启动后，前面板 RGB 灯以浅色主题的淡粉色为目标常亮。打开 **系统 → LED 配置 → OEC front RGB → 编辑**，可调整红、绿、蓝三路强度（0–255）。默认值为 255、137、143。灯珠和面罩会影响实际色调。
 
 固件预装 Samba、DiskMan、OpenClash（含 Mihomo）、EasyTier、UPnP、WOL Ultra、Cloudflared、ttyd、FileBrowser Go、Docker、Compose、DockerMan 和晶晨宝盒。[预装软件配置](config/oec/packages.txt)

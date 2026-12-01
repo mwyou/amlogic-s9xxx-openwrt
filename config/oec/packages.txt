@@ -79,6 +79,7 @@ luci-app-filebrowser-go
 luci-i18n-filebrowser-go-zh-cn
 filebrowser
 luci-theme-argon
+luci-theme-apioai-wrt-ui
 luci-app-argon-config
 luci-i18n-argon-config-zh-cn
 docker

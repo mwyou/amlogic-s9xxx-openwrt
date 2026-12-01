@@ -1,0 +1,17 @@
+{%
+    const hostname = ubus.call('system', 'board')?.hostname || 'OECWRT';
+    http.prepare_content('text/html; charset=UTF-8');
+%}
+<!doctype html><html lang="{{ dispatcher.lang }}"><head>
+{% include('themes/apioai-wrt-ui/head', { hostname, title: _('Log in') }) %}
+</head><body class="ag-auth">
+<main class="ag-login ag-glass">
+  <span class="ag-mark" aria-hidden="true"></span><h1>{{ entityencode(hostname, true) }}</h1><p>LuCI 路由管理</p>
+  <form method="post">
+    {% if (fuser): %}<div role="alert" class="alert-message error">{{ _('Invalid username and/or password! Please try again.') }}</div>{% endif %}
+    <label>{{ _('Username') }}<input name="luci_username" value="{{ entityencode(duser || '', true) }}" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+    <label>{{ _('Password') }}<input type="password" name="luci_password" autocomplete="current-password" autofocus></label>
+    <button type="submit" class="ag-primary">{{ _('Log in') }}</button>
+  </form>
+  <small>apioai-wrt-ui</small>
+</main></body></html>

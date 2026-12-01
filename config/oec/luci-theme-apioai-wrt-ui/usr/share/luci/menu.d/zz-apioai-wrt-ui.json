@@ -1,0 +1,43 @@
+{
+  "admin/status/overview": {
+    "action": {
+      "type": "template",
+      "path": "apioai/overview"
+    },
+    "depends": {
+      "acl": [
+        "luci-mod-status-index"
+      ]
+    }
+  },
+  "admin/status/oecdetails": {
+    "title": "系统详情",
+    "order": 2,
+    "action": {
+      "type": "template",
+      "path": "admin_status/index"
+    },
+    "depends": {
+      "acl": [
+        "luci-mod-status-index"
+      ]
+    }
+  },
+  "admin/system/apioai": {
+    "title": "液态玻璃外观",
+    "order": 75,
+    "action": {
+      "type": "view",
+      "path": "apioai/appearance"
+    },
+    "depends": {
+      "uci": {
+        "luci": {
+          "main": {
+            "mediaurlbase": "/luci-static/apioai-wrt-ui"
+          }
+        }
+      }
+    }
+  }
+}
