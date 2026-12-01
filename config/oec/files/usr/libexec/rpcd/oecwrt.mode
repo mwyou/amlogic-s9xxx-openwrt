@@ -77,7 +77,7 @@ mkdir "$work/delta" && cp /etc/config/network /etc/config/dhcp "$work/" || {
 	rm -rf "$work"
 	fail '无法备份当前配置。'
 }
-cfg() { uci -q -P "$work/delta" "$@"; }
+cfg() { uci -q -t "$work/delta" "$@"; }
 # Stage every change before committing. The mode and all interface autostart
 # flags live in the same network package, including after a power cycle.
 (
