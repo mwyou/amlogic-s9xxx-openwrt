@@ -1,0 +1,159 @@
+#!/bin/sh
+. /usr/share/libubox/jshn.sh
+umask 077
+projects=/opt/compose
+jobs=/tmp/oecwrt-compose
+
+valid_project() {
+	case "$1" in ''|[!a-z0-9]*|*[!a-z0-9_-]*) return 1 ;; esac
+	[ "${#1}" -le 63 ]
+}
+
+compose_file() {
+	local name
+	for name in compose.yaml compose.yml docker-compose.yaml docker-compose.yml; do
+		if [ -e "$1/$name" ] || [ -L "$1/$name" ]; then
+			printf '%s\n' "$1/$name"
+			return
+		fi
+	done
+	printf '%s\n' "$1/compose.yaml"
+}
+
+fail() {
+	json_init
+	json_add_string error "$1"
+	json_dump
+	exit 0
+}
+
+digest() {
+	[ -f "$1" ] || return 0
+	sha256sum "$1" | cut -d ' ' -f 1
+}
+
+compose() (
+	config=$1
+	shift
+	cd "$directory" || exit 1
+	docker compose --ansi never --progress quiet --project-directory "$directory" \
+		--project-name "$project" -f "$config" "$@"
+)
+
+set_state() {
+	printf '%s %s\n' "$1" "$operation" > "$job/state.$$" && mv "$job/state.$$" "$job/state"
+}
+
+if [ "$1" = list ]; then
+	cat <<'JSON'
+{"projects":{},"read":{"project":"str"},"status":{"project":"str"},"ps":{"project":"str"},"validate":{"project":"str","yaml":"str"},"save":{"project":"str","yaml":"str","revision":"str"},"deploy":{"project":"str","revision":"str"},"stop":{"project":"str","revision":"str"}}
+JSON
+	exit 0
+fi
+
+if [ "$1" = worker ]; then
+	# The RPC process passes its locked fd 9 to this detached worker.
+	project=$2
+	operation=$3
+	valid_project "$project" || exit 1
+	directory="$projects/$project"
+	job="$jobs/$project"
+	file=$(compose_file "$directory")
+	case "$operation" in
+		deploy) set -- up -d ;;
+		stop) set -- stop ;;
+		*) exit 1 ;;
+	esac
+	if compose "$file" "$@"; then set_state done; else set_state failed; fi
+	exit
+fi
+
+[ "$1" = call ] || exit 1
+method=$2
+json_load "$(cat)" || fail '请求格式有误。'
+json_get_var project project
+json_get_var yaml yaml
+json_get_var revision revision
+json_init
+
+if [ "$method" = projects ]; then
+	json_add_array projects
+	for directory in "$projects"/*; do
+		[ -d "$directory" ] && [ ! -L "$directory" ] || continue
+		project=${directory##*/}
+		valid_project "$project" || continue
+		file=$(compose_file "$directory")
+		[ ! -L "$file" ] && [ -f "$file" ] && json_add_string "" "$project"
+	done
+	json_close_array
+	json_dump
+	exit 0
+fi
+
+valid_project "$project" || fail '项目名须以小写字母或数字开头，可含连字符、下划线，最长 63 个字符。'
+directory="$projects/$project"
+job="$jobs/$project"
+file=$(compose_file "$directory")
+[ ! -L "$directory" ] && [ ! -L "$file" ] || fail '项目目录和 YAML 须为本地文件。'
+[ ! -e "$file" ] || [ -f "$file" ] || fail '项目配置路径不是普通文件。'
+
+case "$method" in
+	read)
+		[ -f "$file" ] || fail '项目不存在。'
+		# A sentinel preserves trailing newlines in YAML block scalars.
+		snapshot=$(cat "$file" && printf x) || fail '读取 YAML 失败。'
+		source=${snapshot%x}
+		json_add_string yaml "$source"
+		json_add_string revision "$(printf %s "$source" | sha256sum | cut -d ' ' -f 1)"
+		;;
+	status)
+		state=idle
+		operation=
+		if [ -f "$job/state" ]; then
+			read -r state operation < "$job/state"
+			if [ "$state" = running ] && flock -n "$job/lock" true; then
+				# Read again in case the worker finished between read and flock.
+				read -r state operation < "$job/state"
+				[ "$state" != running ] || state=interrupted
+			fi
+		fi
+		json_add_string state "$state"
+		json_add_string operation "$operation"
+		[ ! -f "$job/log" ] || json_add_string log "$(tail -c 12000 "$job/log")"
+		;;
+	ps)
+		[ -f "$file" ] || fail '请先保存项目。'
+		output=$(compose "$file" ps --all --format 'table {{.Service}}\t{{.State}}\t{{.Status}}\t{{.Ports}}' 2>&1) || fail "$output"
+		json_add_string output "$output"
+		;;
+	validate|save|deploy|stop)
+		mkdir -p "$job" || fail '无法创建任务目录。'
+		exec 9>"$job/lock"
+		flock -n 9 || fail '项目正在执行操作，请稍后重试。'
+		[ "$method" = validate ] || [ "$(digest "$file")" = "$revision" ] || fail 'YAML 已被修改，请重新载入项目后再保存或部署。'
+		case "$method" in
+			validate|save)
+				[ -n "$yaml" ] || fail '请先填写 Compose YAML。'
+				mkdir -p "$directory" || fail '无法创建项目目录。'
+				draft=$(mktemp "$directory/.oecwrt-XXXXXX") || fail '无法创建临时文件。'
+				trap 'rm -f "$draft"' EXIT
+				printf '%s' "$yaml" > "$draft" || fail '写入 YAML 失败。'
+				message=$(compose "$draft" config --quiet 2>&1) || fail "$message"
+				if [ "$method" = save ]; then
+					mv -f "$draft" "$file" || fail '保存 YAML 失败。'
+					json_add_string revision "$(digest "$file")"
+				fi
+				;;
+			deploy|stop)
+				[ -f "$file" ] || fail '请先保存项目。'
+				operation=$method
+				: > "$job/log" || fail '无法写入任务日志。'
+				set_state running || fail '无法写入任务状态。'
+				"$0" worker "$project" "$method" </dev/null >>"$job/log" 2>&1 &
+				json_add_string state running
+				;;
+		esac
+		;;
+	*) fail '未知操作。' ;;
+esac
+json_dump

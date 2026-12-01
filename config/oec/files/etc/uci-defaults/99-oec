@@ -1,6 +1,8 @@
 #!/bin/sh
+case "$(uci -q get 'system.@system[0].hostname')" in
+	''|OEC|ImmortalWrt|OpenWrt) uci set 'system.@system[0].hostname=OECWRT' ;;
+esac
 uci -q batch <<'UCI'
-set system.@system[0].hostname='OEC'
 set network.wan.proto='dhcp'
 set network.wan.oec_usb_auto='1'
 set luci.main.lang='zh_cn'

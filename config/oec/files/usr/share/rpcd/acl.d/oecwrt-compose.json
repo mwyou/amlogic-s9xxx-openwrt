@@ -1,0 +1,11 @@
+{
+	"oecwrt-compose": {
+		"description": "Manage Docker Compose projects on OECWRT",
+		"read": {
+			"ubus": { "oecwrt.compose": [ "projects", "read", "status", "ps" ] }
+		},
+		"write": {
+			"ubus": { "oecwrt.compose": [ "validate", "save", "deploy", "stop" ] }
+		}
+	}
+}

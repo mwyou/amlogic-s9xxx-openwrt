@@ -30,13 +30,20 @@
 
      # 03. For /lib/modules/${kernel_name}
      tar -mxzf ${kernel_modules} -C ${tag_rootfs}/lib/modules
-@@ -1072,6 +1076,19 @@
+@@ -1072,6 +1076,26 @@
 
      # Add directory
      mkdir -p .reserved boot run
 +
 +    # Set the installed LuCI default before the first-boot scripts run.
 +    sed -i 's|/luci-static/bootstrap|/luci-static/argon|' etc/config/luci
++
++    # LuCI and ubus read openwrt_release; standard Linux clients read os-release.
++    sed -i -e '/^DISTRIB_ID=/s/ImmortalWrt/OECWRT/' -e '/^DISTRIB_DESCRIPTION=/s/ImmortalWrt/OECWRT/' etc/openwrt_release
++    sed -i -e '/^\(NAME\|PRETTY_NAME\|OPENWRT_RELEASE\)=/s/ImmortalWrt/OECWRT/' \
++        -e 's/^ID="immortalwrt"$/ID="oecwrt"/' -e 's/^ID_LIKE="/ID_LIKE="immortalwrt /' usr/lib/os-release
++    . ./etc/openwrt_release
++    printf '\n %s\n\n' "${DISTRIB_DESCRIPTION}" > etc/banner
 +
 +    # Argon's stock login button uses white lettering on both pale accent colors.
 +    sed -i '/^[[:space:]]*:root {$/i\

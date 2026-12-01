@@ -37,6 +37,15 @@ shopt -s nullglob
 modules=("$root"/lib/modules/"$kernel"*)
 [[ ${#modules[@]} == 1 ]]
 kernel_release=${modules[0]##*/}
+for option in NAMESPACES PID_NS CGROUPS CGROUP_PIDS MEMCG VETH BRIDGE OVERLAY_FS NF_NAT SECCOMP; do
+    grep -Eq "^CONFIG_${option}=(y|m)$" "$work/boot/config-$kernel_release"
+done
+for module in veth bridge overlay xt_addrtype; do
+    modinfo -b "$root" -k "$kernel_release" "$module" >/dev/null
+done
+test -x "$root/usr/libexec/rpcd/oecwrt.compose"
+jq -e '."admin/services/dockerman/compose".action.path == "dockerman/compose"' \
+    "$root/usr/share/luci/menu.d/oecwrt-compose.json" >/dev/null
 bash config/oec/verify-front-led.sh "$work/boot/dtb/rockchip/rk3566-wxy-oec-turbo-4g.dtb" "$root" "$kernel_release" "$work"
 catalog="$root/usr/share/oec/usb-net-drivers.txt"
 for name in rndis_host cdc_ncm cdc_ether r8152 asix ax88179_178a lan78xx ipheth \
@@ -53,9 +62,15 @@ for path in etc/board.d/99-oec-network etc/uci-defaults/99-oec etc/hotplug.d/net
     lib/firmware/aic8800_usb/aic8800DC/fmacfw_calib_8800dc_u02.bin etc/openclash/core/clash_meta; do
     test -s "$root/$path"
 done
-grep -Fx 'ucidef_set_hostname OEC' "$root/etc/board.d/99-oec-network"
+grep -Fx 'ucidef_set_hostname OECWRT' "$root/etc/board.d/99-oec-network"
 grep -Fx 'ucidef_set_model_name OEC' "$root/etc/board.d/99-oec-network"
-grep -Fx "set system.@system[0].hostname='OEC'" "$root/etc/uci-defaults/99-oec"
+grep -Fq "system.@system[0].hostname=OECWRT" "$root/etc/uci-defaults/99-oec"
+grep -Fx "DISTRIB_ID='OECWRT'" "$root/etc/openwrt_release"
+grep -Fq "DISTRIB_DESCRIPTION='OECWRT " "$root/etc/openwrt_release"
+grep -Fx 'NAME="OECWRT"' "$root/usr/lib/os-release"
+grep -Fx 'ID="oecwrt"' "$root/usr/lib/os-release"
+grep -Fq 'PRETTY_NAME="OECWRT ' "$root/usr/lib/os-release"
+grep -Fq 'OECWRT ' "$root/etc/banner"
 grep -Fq 'echo OEC > /tmp/sysinfo/model' "$root/lib/preinit/03_oec_model"
 file "$root/etc/openclash/core/clash_meta" | grep -i 'aarch64'
 apk="$repo/oec-imagebuilder/staging_dir/host/bin/apk"

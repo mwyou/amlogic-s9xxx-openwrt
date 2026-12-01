@@ -1,4 +1,4 @@
-name: Build OEC USB router (ImmortalWrt)
+name: Build OECWRT (ImmortalWrt)
 
 on:
   workflow_dispatch:
@@ -8,10 +8,11 @@ permissions:
 
 jobs:
   firmware:
+    if: github.ref == 'refs/heads/immortalwrt'
     runs-on: ubuntu-24.04
     timeout-minutes: 100
-    permissions:
-      contents: write
+    outputs:
+      kernel: ${{ steps.kernel.outputs.version }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -39,6 +40,7 @@ jobs:
             device-tree-compiler kmod linux-firmware qemu-user-static iproute2 udhcpc
 
       - name: Resolve the latest ophub RK35xx 6.1 kernel
+        id: kernel
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -48,6 +50,7 @@ jobs:
           [[ "$kernel" =~ ^6\.1\.[0-9]+$ ]]
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
           echo "OEC_KERNEL=$kernel" >> "$GITHUB_ENV"
+          echo "version=$kernel" >> "$GITHUB_OUTPUT"
           echo "Using kernel_rk35xx/$kernel"
           cache=ophub/make-openwrt/kernel/rk35xx
           mkdir -p "$cache"
@@ -81,11 +84,38 @@ jobs:
           sudo chown -R "$(id -u):$(id -g)" results
           (cd results && sha256sum *.img.gz > SHA256SUMS)
 
+      - uses: actions/upload-artifact@v7
+        with:
+          name: oec-release
+          path: results/
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  runtime:
+    needs: firmware
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: oec-release
+          path: results
+      - name: Deploy and stop a Compose project using the firmware's Docker engine
+        run: |
+          (cd results && sha256sum -c SHA256SUMS)
+          sudo unshare --mount --net --pid --uts --fork --kill-child bash config/oec/verify-compose.sh results/*.img.gz
       - name: Publish checked image
         env:
           GH_TOKEN: ${{ github.token }}
+          OEC_KERNEL: ${{ needs.firmware.outputs.kernel }}
         run: |
           tag="OEC_ImmortalWrt_25.12.2_${OEC_KERNEL}_${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
           gh release create "$tag" results/* --target "$GITHUB_SHA" \
-            --title "OEC · ImmortalWrt 25.12.2 · rk35xx $OEC_KERNEL" \
-            --notes "原装 eMMC 网心云 OEC，主机名和型号均为 OEC。Argon 采用淡粉色，浅色 #F4B9BD，深色 #F8CECF。登录背景内置 wallhaven-e8r75w.png。机身前灯默认常亮淡粉色，可在 LuCI 的 LED 配置中调节三路亮度。安卓 USB 共享作为 WAN。实体网口为 LAN，管理地址 192.168.1.1，IPv4 DHCP 地址池 192.168.1.100–192.168.1.249，租期 12 小时。软件包、USB 网络驱动清单及镜像 SHA-256 随附。"
+            --title "OECWRT · ImmortalWrt 25.12.2 · rk35xx $OEC_KERNEL" \
+            --notes "适用于原装 eMMC 的网心云 OEC。系统名称和默认主机名为 OECWRT。服务 → DockerMan → 编排可直接编辑 YAML、部署和停止项目。Argon 浅色 #F4B9BD，深色 #F8CECF，登录背景内置 wallhaven-e8r75w.png。前灯默认淡粉色。安卓 USB 共享作为 WAN，原生网口为 LAN，管理地址 192.168.1.1。"

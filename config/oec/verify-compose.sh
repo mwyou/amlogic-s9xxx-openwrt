@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+# Run on a native ARM64 runner in private mount, PID, network and UTS namespaces.
+# The test writes only to a decompressed copy of the release image.
+set -euo pipefail
+[[ $(uname -m) == aarch64 ]]
+mount --make-rprivate /
+mount -t proc proc /proc
+ip link set lo up
+work=$(mktemp -d)
+root="$work/root"
+loop=
+cleanup() {
+    if mountpoint -q "$root"; then umount -R "$root" || umount -l "$root"; fi
+    if [[ -n "$loop" ]]; then losetup -d "$loop"; fi
+    rm -rf "$work"
+}
+trap cleanup EXIT
+mkdir "$root"
+gzip -dc "$1" > "$work/firmware.img"
+loop=$(losetup -fP --show "$work/firmware.img")
+udevadm settle
+mount -t btrfs "${loop}p2" "$root"
+mount --rbind /dev "$root/dev"
+mount --bind /proc "$root/proc"
+mount -t sysfs sysfs "$root/sys"
+mount --bind /sys/fs/cgroup "$root/sys/fs/cgroup"
+mount -t tmpfs tmpfs "$root/tmp"
+
+chroot "$root" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root /bin/sh -e <<'GUEST'
+mkdir -p /var/run/ubus /var/lock /tmp/probe/bin /tmp/probe/lib /tmp/probe/tmp
+diagnostics() {
+	status=$?
+	set +e
+	if [ "$status" != 0 ]; then
+		for log in /tmp/dockerd.log /tmp/rpcd.log /tmp/oecwrt-compose/ci-probe/log; do
+			[ ! -f "$log" ] || tail -30 "$log"
+		done
+	fi
+	[ -z "$dockerd_pid" ] || kill "$dockerd_pid" 2>/dev/null
+	[ -z "$dockerd_pid" ] || wait "$dockerd_pid" 2>/dev/null
+	[ -z "$rpcd_pid" ] || kill "$rpcd_pid" 2>/dev/null
+	[ -z "$ubusd_pid" ] || kill "$ubusd_pid" 2>/dev/null
+	exit "$status"
+}
+trap diagnostics EXIT
+ubusd -s /var/run/ubus/ubus.sock >/tmp/ubusd.log 2>&1 &
+ubusd_pid=$!
+rpcd -s /var/run/ubus/ubus.sock >/tmp/rpcd.log 2>&1 &
+rpcd_pid=$!
+timeout 30 ubus wait_for oecwrt.compose
+[ -L /etc/rc.d/S99dockerd ]
+[ "$(uci -q get dockerd.globals.data_root)" = /opt/docker/ ]
+(
+	set +e
+	. /lib/functions.sh
+	extra_command() { :; }
+	. /etc/init.d/dockerd
+	# The chroot has no router netifd instance; there is no physical WAN to filter.
+	process_config
+	test -s "$DOCKERD_CONF"
+)
+dockerd --config-file=/tmp/dockerd/daemon.json >/tmp/dockerd.log 2>&1 &
+dockerd_pid=$!
+attempt=0
+until docker info >/dev/null 2>&1; do
+	kill -0 "$dockerd_pid" && [ "$attempt" -lt 45 ] || exit 1
+	attempt=$((attempt + 1))
+	sleep 1
+done
+docker version --format 'ARM64 Docker server {{.Server.Version}}, client {{.Client.Version}}'
+docker compose version
+data_root=$(docker info --format '{{.DockerRootDir}}')
+[ "${data_root%/}" = /opt/docker ]
+
+# Import a local ARM64 image so registry availability cannot affect this deployment.
+cp /bin/busybox /tmp/probe/bin/
+ln -s busybox /tmp/probe/bin/sh
+cp -L /lib/ld-musl-aarch64.so.1 /tmp/probe/lib/
+for lib in $(/lib/ld-musl-aarch64.so.1 --list /bin/busybox | awk '$2 == "=>" && $3 ~ /^\// { print $3 }'); do
+	mkdir -p "/tmp/probe${lib%/*}"
+	cp -L "$lib" "/tmp/probe$lib"
+done
+tar -C /tmp/probe -cf /tmp/probe.tar .
+docker import /tmp/probe.tar oecwrt-smoke:local
+cat >/tmp/project.yaml <<'YAML'
+services:
+  probe:
+    image: oecwrt-smoke:local
+    pull_policy: never
+    command: ["/bin/busybox", "sleep", "300"]
+YAML
+
+panel() { ubus -t 55 call oecwrt.compose "$1" "$2"; }
+project='{"project":"ci-probe"}'
+invalid=$(panel validate '{"project":"ci-probe","yaml":"services: ["}')
+printf '%s\n' "$invalid" | jq -e '.error | length > 0' >/dev/null
+payload=$(jq -nc --rawfile yaml /tmp/project.yaml '{project:"ci-probe",yaml:$yaml,revision:""}')
+saved=$(panel save "$payload")
+revision=$(printf '%s\n' "$saved" | jq -er '.revision')
+request=$(jq -nc --arg revision "$revision" '{project:"ci-probe",revision:$revision}')
+panel projects '{}' | jq -e '.projects | index("ci-probe") != null' >/dev/null
+panel read "$project" | jq -j '.yaml' >/tmp/loaded.yaml
+cmp /tmp/project.yaml /tmp/loaded.yaml
+panel save "$payload" | jq -e 'has("error")' >/dev/null
+
+run_job() {
+	panel "$1" "$request" | jq -e '.state == "running"' >/dev/null
+	for i in $(seq 1 60); do
+		reply=$(panel status "$project")
+		case "$(printf '%s' "$reply" | jq -r '.state')" in
+			done) return 0 ;;
+			running) sleep 1 ;;
+			*) printf '%s\n' "$reply"; return 1 ;;
+		esac
+	done
+	return 1
+}
+run_job deploy
+container=$(docker ps -q --filter label=com.docker.compose.project=ci-probe)
+docker exec "$container" /bin/busybox echo 'Container started via the LuCI Compose backend'
+panel ps "$project" | jq -e '.output | contains("running")' >/dev/null
+run_job stop
+[ "$(docker inspect --format '{{.State.Status}}' "$container")" = exited ]
+run_job deploy
+[ "$(docker inspect --format '{{.State.Running}}' "$container")" = true ]
+printf 'Verified ARM64 Docker, data root %s, Compose YAML save/read, validation, deploy, status, stop and restart.\n' "$data_root"
+GUEST
