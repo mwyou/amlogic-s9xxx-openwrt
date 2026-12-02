@@ -17,6 +17,11 @@ losetup
 partx-utils
 uuidgen
 perl
+perlbase-base
+perlbase-file
+perlbase-time
+perlbase-utf8
+perlbase-xsloader
 parted
 resize2fs
 tar

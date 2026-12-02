@@ -1,0 +1,6 @@
+{
+  "oecwrt-terminal": {
+    "description": "Open the OEC web terminal as an authenticated LuCI administrator",
+    "write": { "ubus": { "oecwrt.terminal": [ "ticket" ] } }
+  }
+}

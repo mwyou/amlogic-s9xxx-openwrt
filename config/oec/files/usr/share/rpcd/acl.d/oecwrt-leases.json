@@ -1,0 +1,6 @@
+{
+  "oecwrt-leases": {
+    "description": "Expire a single DHCP lease currently served by OECWRT",
+    "write": { "ubus": { "oecwrt.leases": [ "expire" ] } }
+  }
+}

@@ -64,6 +64,13 @@ exercise_led() (
 exercise_led
 [[ $(cat "$lamp/trigger") == default-on && $(cat "$lamp/brightness") == 255 ]]
 [[ $(cat "$lamp/multi_intensity") == '143 255 137' ]]
+uci set system.oec_front.brightness=128
+exercise_led
+[[ $(cat "$lamp/trigger") == default-on && $(cat "$lamp/brightness") == 128 ]]
+uci set system.oec_front.brightness=0
+exercise_led
+[[ $(cat "$lamp/trigger") == none && $(cat "$lamp/brightness") == 0 ]]
+[[ $(cat "$lamp/multi_intensity") == '143 255 137' ]]
 # A saved adjustment, including black, survives the next defaults pass.
 for color in red green blue; do uci set "system.oec_front.color_$color=0"; done
 uci commit system

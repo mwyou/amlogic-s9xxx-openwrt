@@ -24,10 +24,17 @@ mkdir -p "$builder/packages" "$builder/files/etc/openclash/core"
 
 # Install the same architecture-independent theme distributed by its upstream.
 theme=luci-theme-apioai-wrt-ui
-theme_version=1.4.6-r1
+theme_version=1.4.8-r1
 theme_apk="$theme-$theme_version.apk"
 fetch "https://github.com/mwyou/apioai-wrt-ui/releases/download/v${theme_version%-r*}/$theme_apk" \
-    "$builder/packages/$theme_apk" 2a5e188a47939361d19f1f2e2c6c5db96eb33ad1ad6e029608b1dacdfb988f58
+    "$builder/packages/$theme_apk" d65586458b78896af3eebf5ead53820f8abad7391432514603f9ddb39ba4be7b
+
+# The upstream administrative tools in Alpine's AArch64 musl build run on OECWRT.
+fetch https://dl-cdn.alpinelinux.org/alpine/v3.23/main/aarch64/dnsmasq-utils-2.91-r1.apk "$scratch/dhcp-utils.apk" \
+    2c46c47e27acb86ebc221e7e1e5cda65f4f3c549277151fd010e3281990baeda
+mkdir -p "$scratch/tools" "$builder/files/usr/libexec/oec-dhcp"
+tar --ignore-zeros -xzf "$scratch/dhcp-utils.apk" -C "$scratch/tools" usr/bin/dhcp_release usr/bin/dhcp_release6
+install -m 0755 "$scratch/tools/usr/bin/"dhcp_release{,6} "$builder/files/usr/libexec/oec-dhcp/"
 
 # Preserve the LuCI collection's server, protocols and admin modules while
 # depending on the standalone OEC theme.

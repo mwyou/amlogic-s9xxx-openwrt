@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+[ "$1" != list ] || { echo '{"ticket":{}}'; exit 0; }
+[ "$1" = call ] && [ "$2" = ticket ] || exit 2
+sid=$(jq -er '.ubus_rpc_session | strings')
+[ "${#sid}" = 32 ] || exit 6
+case "$sid" in *[!0-9a-f]*) exit 6 ;; esac
+user=$(ubus call session get "{\"ubus_rpc_session\":\"$sid\",\"keys\":[\"username\"]}" | jq -er '.values.username')
+[ "$user" = root ] || exit 6
+umask 077
+dir=/var/run/oec-ttyd
+mkdir -p "$dir"
+find "$dir" -type f -mmin +1 -exec rm -f '{}' ';'
+ticket=$(tr -d - < /proc/sys/kernel/random/uuid)
+read -r now _ < /proc/uptime
+printf '%s %s\n' "$((${now%%.*} + 45))" "$sid" > "$dir/$ticket"
+printf '{"ticket":"%s"}\n' "$ticket"

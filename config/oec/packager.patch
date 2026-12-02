@@ -54,7 +54,7 @@
 
      # 03. For /lib/modules/${kernel_name}
      tar -mxzf ${kernel_modules} -C ${tag_rootfs}/lib/modules
-@@ -1073,6 +1060,34 @@ refactor_rootfs() {
+@@ -1073,6 +1060,35 @@ refactor_rootfs() {
      # Add directory
      mkdir -p .reserved boot run
 
@@ -68,9 +68,10 @@
 +    . ./etc/openwrt_release
 +    printf '\n %s\n\n' "${DISTRIB_DESCRIPTION}" > etc/banner
 +
-+    # Honor an explicitly saved all-zero RGB mix as well as nonzero colors.
-+    sed -i '/# Check if any color is configured/a\
-+        [ "$sysfs" = "oec:rgb:status" ] && [ -n "$(config_get "$cfg" color_red)" ] && write=1' etc/init.d/led
++    # Restore the OEC front lamp's selected color and brightness.
++    patch --batch --fuzz=0 -p1 < "${current_path}/led.patch" || \
++        error_msg "Cannot configure OEC front LED color and brightness."
++    python3 "${current_path}/configure-luci.py" . --factory || error_msg "Cannot configure OEC LuCI controls."
 +
 +    # Keep Docker from changing the router's IPv4 forwarding policy to DROP.
 +    sed -i '/json_add_boolean "iptables"/a\

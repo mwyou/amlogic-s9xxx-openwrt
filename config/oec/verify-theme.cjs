@@ -6,6 +6,21 @@ const path = require('node:path');
 const { chromium } = require('playwright-core');
 const base = 'http://127.0.0.1:8081/cgi-bin/luci/';
 
+async function verifyLeaseActions(page, table) {
+    const content = page.locator('.ag-content-scroll');
+    const previousTop = await content.evaluate(el => el.scrollTop);
+    const row = table.locator('tr').filter({ has: page.getByText(process.env.OEC_TEST_LEASE, { exact: true }) });
+    const reserve = row.getByRole('button', { name: '设为静态' });
+    await reserve.waitFor();
+    assert.ok(await reserve.isEnabled());
+    await row.getByRole('button', { name: '释放租约' }).click();
+    const dialog = page.locator('#modal_overlay .modal');
+    await dialog.getByText('释放 DHCP 租约', { exact: true }).waitFor();
+    await dialog.getByRole('button', { name: /取消|Cancel/ }).click();
+    await dialog.waitFor({ state: 'hidden' });
+    await content.evaluate((el, top) => el.scrollTo({ top, behavior: 'instant' }), previousTop);
+}
+
 (async () => {
     const password = fs.readFileSync(0, 'utf8');
     const browser = await chromium.launch({ args: ['--no-sandbox', '--disable-dev-shm-usage'] });
@@ -83,6 +98,7 @@ const base = 'http://127.0.0.1:8081/cgi-bin/luci/';
         };
         assert.deepEqual(await summary.evaluate(summaryBorders), [['1px', '0px'], ['1px', '0px']]);
         await dashboard.locator('#status_leases').getByText(process.env.OEC_TEST_LEASE, { exact: true }).waitFor();
+        await verifyLeaseActions(page, dashboard.locator('#status_leases'));
         await dashboard.locator('[data-module="10_system"] .table').waitFor();
         assert.ok(await dashboard.evaluate(el => {
             const heading = document.querySelector('.ag-heading');
@@ -235,9 +251,14 @@ const base = 'http://127.0.0.1:8081/cgi-bin/luci/';
         }
         await page.setViewportSize({ width: 1320, height: 820 });
         await menu.locator('a[href$="/admin/network/dhcp"]').click();
+        await verifyLeaseActions(page, page.locator('#lease_status_table'));
         await page.locator('#cbi-dhcp-host .table').waitFor();
         assert.ok(await page.locator('#cbi-dhcp-host').evaluate(el =>
             Math.abs(el.offsetWidth - el.parentElement.clientWidth) <= 1));
+        await page.goto(base + 'admin/system/ttyd/config');
+        const command = page.locator('input[id$=".command"]').first();
+        await command.waitFor();
+        assert.equal(await command.inputValue(), '/bin/login -f root');
         await menu.getByRole('link', { name: '软件包', exact: true }).click();
         await page.getByText('已安装', { exact: true }).first().waitFor();
         assert.equal(await page.locator('.ag-heading h1').innerText(), '软件包');

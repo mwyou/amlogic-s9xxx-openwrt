@@ -1,0 +1,98 @@
+#!/bin/sh
+# Only release a currently recorded lease served by this router.
+set -e
+[ "$1" != list ] || { echo '{"expire":{"family":"str","ip":"str","mac":"str","duid":"str","iaid":"str"}}'; exit 0; }
+[ "$1" = call ] && [ "$2" = expire ] || exit 2
+reply() { printf '{"result":"%s"}\n' "$1"; exit 0; }
+body=$(cat)
+field() { printf '%s' "$body" | jq -er --arg key "$1" '.[$key] | strings | select(explode | all(. >= 32 and . < 127))'; }
+family=$(field family) || reply invalid
+ip=$(field ip) || reply invalid
+exec 9>/var/lock/oec-dhcp-expire.lock
+flock -n 9 || reply busy
+
+lease4() {
+	awk -v ip="$ip" -v mac="$mac" '$3 == ip && tolower($2) == mac {print $5}' "$1"
+}
+find_pool() {
+	local network ignore mode device
+	config_get network "$1" interface
+	config_get_bool ignore "$1" ignore 0
+	config_get mode "$1" dhcpv4 server
+	[ "$ignore" = 0 ] && [ "$mode" != disabled ] && [ -n "$network" ] || return 0
+	network_get_device device "$network" || return 0
+	[ "$device" != "$dev" ] || local_pool=1
+}
+find_file() {
+	local path client
+	printf '%s' "$servers" | jq -e --arg id "$1" '.dnsmasq.instances[$id].running == true' >/dev/null || return 0
+	config_get path "$1" leasefile /tmp/dhcp.leases
+	[ -r "$path" ] || return 0
+	client=$(lease4 "$path") || reply unavailable
+	[ -n "$client" ] || return 0
+	[ -z "$leasefile" ] || reply ambiguous
+	leasefile=$path
+	clientid=$client
+}
+lease6() {
+	local snapshot
+	snapshot=$(ubus call dhcp ipv6leases) || return 1
+	printf '%s' "$snapshot" | jq -cer --arg duid "$duid" --argjson iaid "$decimal" --arg ip "$ip" '
+		[.device | to_entries[] | .key as $dev | .value.leases[] |
+		 select((.duid | ascii_downcase) == $duid and .iaid == $iaid and
+		        (.flags | index("bound") != null) and any(."ipv6-addr"[]?; .address == $ip)) | $dev]'
+}
+colon_hex() { printf '%s' "$1" | sed -e 's/../&:/g' -e 's/:$//'; }
+
+case "$family" in
+4)
+	mac=$(field mac) || reply invalid
+	mac=$(printf '%s' "$mac" | tr A-F a-f)
+	printf '%s\n' "$mac" | grep -Eq '^([0-9a-f]{2}:){5}[0-9a-f]{2}$' || reply invalid
+	printf '%s\n' "$ip" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}$' || reply invalid
+	dev=$(ip -j -4 route get "$ip" 2>/dev/null | jq -er '.[0] | select(.gateway == null and .dev != "lo") | .dev') || reply stale
+	. /lib/functions.sh
+	. /lib/functions/network.sh
+	local_pool=0
+	leasefile=
+	config_load dhcp
+	config_foreach find_pool dhcp
+	[ "$local_pool" = 1 ] || reply stale
+	servers=$(ubus call service list '{"name":"dnsmasq"}') || reply unavailable
+	config_foreach find_file dnsmasq
+	[ -n "$leasefile" ] || reply stale
+	case "$clientid" in \*) ;; *[!0-9A-Fa-f:-]*|'') reply invalid ;; esac
+	/usr/libexec/oec-dhcp/dhcp_release "$dev" "$ip" "$mac" "$clientid" >/dev/null || reply failed
+	for delay in 0 1 1; do
+		sleep "$delay"
+		[ -r "$leasefile" ] || reply unavailable
+		current=$(lease4 "$leasefile") || reply unavailable
+		[ -n "$current" ] || reply released
+	done ;;
+6)
+	duid=$(field duid) || reply invalid
+	duid=$(printf '%s' "$duid" | tr A-F a-f)
+	iaid=$(field iaid) || reply invalid
+	printf '%s\n' "$duid" | grep -Eq '^([[:xdigit:]]{2}){2,130}$' || reply invalid
+	printf '%s\n' "$iaid" | grep -Eq '^[[:xdigit:]]{1,8}$' || reply invalid
+	printf '%s\n' "$ip" | grep -Eq '^[[:xdigit:]:.]{2,45}$' || reply invalid
+	decimal=$(printf '%u' "0x$iaid")
+	matches=$(lease6) || reply unavailable
+	dev=$(printf '%s' "$matches" | jq -er 'select(length == 1) | .[0]') || reply stale
+	case "$dev" in ''|*/*|.|..) reply invalid ;; esac
+	server=$(uci -q get 'dhcp.@odhcpd[0].dhcp_default_duid' | tr -d ':')
+	if [ -z "$server" ]; then
+		[ -r "/sys/class/net/$dev/address" ] || reply unavailable
+		server=00030001$(tr -d ':\n' < "/sys/class/net/$dev/address")
+	fi
+	printf '%s\n' "$server" | grep -Eq '^([[:xdigit:]]{2}){2,130}$' || reply unavailable
+	/usr/libexec/oec-dhcp/dhcp_release6 --iface "$dev" --ip "$ip" --iaid "$decimal" \
+		--client-id "$(colon_hex "$duid")" --server-id "$(colon_hex "$server")" >/dev/null || reply failed
+	for delay in 0 1 1; do
+		sleep "$delay"
+		matches=$(lease6) || reply unavailable
+		[ "$matches" != '[]' ] || reply released
+	done ;;
+*) reply invalid ;;
+esac
+reply still_active

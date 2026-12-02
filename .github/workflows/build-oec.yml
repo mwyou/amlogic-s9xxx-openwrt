@@ -83,7 +83,8 @@ jobs:
         working-directory: ophub
         run: |
           git apply ../config/oec/packager.patch
-          cp ../config/oec/{dockerd,rockchip-update}.patch .
+          cp ../config/oec/{dockerd,led,rockchip-update}.patch .
+          cp ../config/oec/configure-luci.py .
           dtc -@ -I dts -O dtb -o oec-front-led.dtbo ../config/oec/front-led.dts
           common=make-openwrt/openwrt-files/common-files
           awk -F: '$14 ~ /^[[:space:]]*wxy-oect[[:space:]]*$/' "$common/etc/model_database.conf" > "$RUNNER_TEMP/oec-board"

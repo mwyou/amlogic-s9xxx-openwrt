@@ -1,0 +1,33 @@
+--- a/etc/init.d/led
++++ b/etc/init.d/led
+@@ -32,6 +32,7 @@
+ 	done
+
+ 	# Check if any color is configured
++	[ "$sysfs" = "oec:rgb:status" ] && [ -n "$(config_get "$cfg" color_red)" ] && write=1
+ 	[ "$write" = 1 ] || return
+ 	# Remove last whitespace
+ 	multi_intensity="${multi_intensity:0:-1}"
+@@ -113,6 +114,10 @@
+
+ 		led_color_set "$1" "$sysfs"
+
++		# Activating default-on forces maximum brightness, even for an off lamp.
++		if [ "$sysfs" = "oec:rgb:status" ] && [ "$trigger" = "default-on" ] && [ "$brightness" = 0 ]; then
++			trigger=none
++		fi
+ 		echo $trigger > /sys/class/leds/${sysfs}/trigger 2> /dev/null
+ 		ret="$?"
+ 		[ $ret = 0 ] || {
+@@ -120,6 +125,11 @@
+ 			return 1
+ 		}
+ 		case "$trigger" in
++		"default-on")
++			if [ "$sysfs" = "oec:rgb:status" ] && [ -n "$brightness" ]; then
++				echo "$brightness" > "/sys/class/leds/$sysfs/brightness"
++			fi
++			;;
+ 		"heartbeat")
+ 			echo "${inverted}" > "/sys/class/leds/${sysfs}/invert"
+ 			;;

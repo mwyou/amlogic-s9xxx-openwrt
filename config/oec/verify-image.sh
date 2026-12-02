@@ -40,9 +40,25 @@ if ! mount -t btrfs -o ro,rescue=nologreplay "${loop}p2" "$work/root"; then
     exit 1
 fi
 root="$work/root"
-for helper in usr/sbin/openwrt-tf usr/libexec/oec-docker-storage usr/libexec/oec-unpack-image; do
+for helper in usr/sbin/openwrt-tf usr/libexec/oec-docker-storage usr/libexec/oec-unpack-image \
+    usr/libexec/oec-ttyd-login usr/libexec/rpcd/oecwrt.terminal usr/libexec/rpcd/oecwrt.leases; do
     cmp "config/oec/files/$helper" "$root/$helper"
     [[ -x "$root/$helper" ]]
+done
+for helper in dhcp_release dhcp_release6; do
+    [[ -x "$root/usr/libexec/oec-dhcp/$helper" ]]
+    file "$root/usr/libexec/oec-dhcp/$helper" | grep -qi 'aarch64'
+done
+views="$root/www/luci-static/resources/view"
+grep -Fq 'command=/usr/libexec/oec-ttyd-login' "$root/etc/init.d/ttyd"
+grep -Eq "option[[:space:]]+command[[:space:]]+'/bin/login -f root'" "$root/etc/config/ttyd"
+grep -Fq ".default='/bin/login -f root'" "$views/ttyd/config.js"
+for view in network/dhcp.js status/include/40_dhcp.js; do
+    grep -Fq 'leaseActions.actions(lease,false)' "$views/$view"
+    grep -Fq 'leaseActions.actions(lease,true)' "$views/$view"
+done
+for asset in www/luci-static/resources/{oec/leases,view/ttyd/term}.js usr/share/rpcd/acl.d/oecwrt-{leases,terminal}.json; do
+    cmp "config/oec/files/$asset" "$root/$asset"
 done
 release="$root/etc/flippy-openwrt-release"
 grep -Fx "BOARD='wxy-oect'" "$release"

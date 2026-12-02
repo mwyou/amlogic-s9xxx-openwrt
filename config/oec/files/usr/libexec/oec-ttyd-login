@@ -1,0 +1,19 @@
+#!/bin/sh
+set -eu
+deny() { printf '请从已登录的 LuCI 管理员终端页打开此会话。\r\n' >&2; exit 1; }
+[ "$#" = 1 ] && [ "${#1}" = 32 ] || deny
+case "$1" in *[!0-9a-f]*) deny ;; esac
+umask 077
+dir=/var/run/oec-ttyd
+[ -f "$dir/$1" ] || deny
+# Rename consumes the ticket atomically, including for simultaneous connections.
+claim=$(mktemp "$dir/.in-use.XXXXXX") || deny
+trap 'rm -f "$claim"' EXIT
+mv "$dir/$1" "$claim" 2>/dev/null || deny
+read -r until sid < "$claim" || deny
+rm -f "$claim"
+read -r now _ < /proc/uptime
+[ "$until" -ge "${now%%.*}" ] || deny
+user=$(ubus call session get "{\"ubus_rpc_session\":\"$sid\",\"keys\":[\"username\"]}" | jq -r '.values.username // ""')
+[ "$user" = root ] || deny
+exec /bin/login -f root
