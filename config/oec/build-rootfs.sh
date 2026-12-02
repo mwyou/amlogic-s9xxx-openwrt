@@ -24,10 +24,10 @@ mkdir -p "$builder/packages" "$builder/files/etc/openclash/core"
 
 # Install the same architecture-independent theme distributed by its upstream.
 theme=luci-theme-apioai-wrt-ui
-theme_version=1.4.4-r1
+theme_version=1.4.6-r1
 theme_apk="$theme-$theme_version.apk"
 fetch "https://github.com/mwyou/apioai-wrt-ui/releases/download/v${theme_version%-r*}/$theme_apk" \
-    "$builder/packages/$theme_apk" 31b9d76d60b6bb9c74b1518594c2bd2b56274edfe5230ebb1d9cb4adf471332e
+    "$builder/packages/$theme_apk" 2a5e188a47939361d19f1f2e2c6c5db96eb33ad1ad6e029608b1dacdfb988f58
 
 # Preserve the LuCI collection's server, protocols and admin modules while
 # depending on the standalone OEC theme.
@@ -51,11 +51,14 @@ fetch "$wol/luci-app-wolultra-20261016-r1.apk" "$builder/packages/luci-app-wolul
 fetch "$wol/luci-i18n-wolultra-zh-cn-20261016-r1.apk" "$builder/packages/luci-i18n-wolultra-zh-cn-20261016-r1.apk" \
     dbeafcb2a6cc954af349e44e9e806fd778e865d6507fbfb45cf09cb068e52051
 
-box=https://github.com/ophub/luci-app-amlogic/releases/download/26.11.2801-js
-fetch "$box/luci-app-amlogic-26.11.2801-r2.apk" "$builder/packages/luci-app-amlogic-26.11.2801-r2.apk" \
-    aa1fd0f08fef5ae6dda8419f54f5e2c915beb2399e0e909894560dbd4d7af8d7
-fetch "$box/luci-i18n-amlogic-zh-cn-0.apk" "$builder/packages/luci-i18n-amlogic-zh-cn-0.apk" \
-    868b3e586786c57a8f88781edb1f113412284a45870f2b0b81952408899165f8
+# The Rockchip updater calls openwrt-backup for the retained configuration.
+scripts=https://raw.githubusercontent.com/ophub/luci-app-amlogic/006da042e401d381f793f48c4db0fbf3db7106ab/luci-app-amlogic/root/usr/sbin
+mkdir -p "$builder/files/usr/sbin"
+fetch "$scripts/openwrt-update-rockchip" "$builder/files/usr/sbin/openwrt-update-rockchip" \
+    a2aaa383085b903a1277834e6de4e5e7fa3300f31eb1a5a5a19d06daf6be5b78
+fetch "$scripts/openwrt-backup" "$builder/files/usr/sbin/openwrt-backup" \
+    fba91292c63f836cbf20764588c4464b91c48813c66be36ed56673a7beb28446
+chmod 0755 "$builder/files/usr/sbin/"{openwrt-update-rockchip,openwrt-backup}
 
 fetch https://github.com/MetaCubeX/mihomo/releases/download/v1.19.34/mihomo-linux-arm64-v1.19.34.gz \
     "$scratch/mihomo.gz" daaf78a6240a282cdfd75bcbf98fe321f6bd52765cc29e79f344191198f0b50f

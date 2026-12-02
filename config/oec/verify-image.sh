@@ -118,6 +118,26 @@ apk="$repo/oec-imagebuilder/staging_dir/host/bin/apk"
 jq -r '.[] | .name' results/packages.json | sort -u > "$work/names"
 [[ $(grep '^luci-theme-' "$work/names") == luci-theme-apioai-wrt-ui ]]
 if grep -Eq '^luci-.*argon' "$work/names"; then exit 1; fi
+if grep -Eq '^luci-(app-amlogic|i18n-amlogic-.*)$' "$work/names"; then exit 1; fi
+for file in etc/config/amlogic usr/share/luci/menu.d/luci-app-amlogic.json usr/share/rpcd/ucode/luci.amlogic \
+    usr/share/amlogic/amlogic_check_firmware.sh www/luci-static/resources/view/amlogic; do
+    [[ ! -e "$root/$file" ]]
+done
+[[ -x "$root/usr/sbin/openwrt-update-rockchip" && -x "$root/usr/sbin/openwrt-backup" ]]
+grep -Fxq uuidgen "$work/names"
+# Exercise image selection and sparse unpacking without executing the updater's disk operations.
+mkdir "$work/staging"
+(
+    cd "$work/staging"
+    printf 'first' | gzip > six-one.img.gz
+    printf 'selected' | gzip > six-twelve.img.gz
+    sed -n '/^if \[\[ "${IMG_NAME}" == \*\.img\.gz/,/^fi$/p' "$root/usr/sbin/openwrt-update-rockchip" |
+        sed "s@/usr/libexec/oec-unpack-image@$root/usr/libexec/oec-unpack-image@g" > selection.sh
+    error_msg() { echo "$*" >&2; exit 1; }
+    IMG_NAME=six-twelve.img.gz
+    source ./selection.sh
+    [[ "$IMG_NAME" == six-twelve.img && $(cat "$IMG_NAME") == selected && -f six-one.img.gz ]]
+)
 [[ -L "$root/etc/rc.d/S98apioai-traffic" && -x "$root/usr/libexec/apioai-traffic" ]]
 [[ -L "$root/etc/rc.d/S98apioai-accelerators" && -x "$root/etc/init.d/apioai-accelerators" ]]
 test -x "$root/usr/libexec/rpcd/apioai.accelerators"
@@ -128,7 +148,7 @@ theme_version=$(jq -er '.[] | select(.name == "luci-theme-apioai-wrt-ui") | .ver
 [[ ${theme_pkgs[0]##*/} == "luci-theme-apioai-wrt-ui-$theme_version.apk" ]]
 mkdir "$work/theme"
 "$apk" extract --allow-untrusted --no-chown --destination "$work/theme" "${theme_pkgs[0]}"
-for file in glass.css luci.css realtime.css realtime.js icons.css icons.woff2 appearance.js APIOAI-square.png; do
+for file in glass.css luci.css applications.css dropdowns.js realtime.css realtime.js icons.css icons.woff2 appearance.js APIOAI-square.png; do
     cmp "$work/theme/www/luci-static/apioai-wrt-ui/$file" "$root/www/luci-static/apioai-wrt-ui/$file"
 done
 [[ ! -e "$root/www/luci-static/argon" && ! -e "$root/www/luci-static/bootstrap" ]]

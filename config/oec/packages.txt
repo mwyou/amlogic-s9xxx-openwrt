@@ -1,4 +1,4 @@
-# Web management and the box maintenance tools
+# Web management, disks and the Rockchip A/B updater
 oec-luci-light
 -luci-theme-bootstrap
 luci-ssl
@@ -7,8 +7,6 @@ luci-app-firewall
 luci-i18n-firewall-zh-cn
 luci-app-package-manager
 luci-i18n-package-manager-zh-cn
-luci-app-amlogic
-luci-i18n-amlogic-zh-cn
 block-mount
 btrfs-progs
 blkid
@@ -16,6 +14,9 @@ mmc-utils
 e2fsprogs
 lsblk
 losetup
+partx-utils
+uuidgen
+perl
 parted
 resize2fs
 tar

@@ -16,17 +16,17 @@ OECWRT 基于 ImmortalWrt 25.12.2，适用于 RK3566、原装 eMMC 的网心云 
 
 主路由模式下，`wan6` 跟随 USB WAN 请求 IPv6 地址和前缀。针对仅通告一个公网 /64 的手机或随身 Wi-Fi，出厂配置用 odhcpd 在 USB WAN 和有线 LAN 之间中继 RA、DHCPv6 和 NDP。下游设备可自动获取公网 IPv6 地址。旁路模式使用 `oec_home` 接入主路由，由主路由负责通告。
 
-- 系统名称和默认主机名为 `OECWRT`，硬件型号为 `OEC`。固件只预装 `apioai-wrt-ui`，使用独立主题仓库发布并校验过的 APK。淡粉色主题的登录壁纸随固件保存在 `/www/luci-static/apioai-wrt-ui/login-background.png`。电脑侧栏和手机顶部导航列出所有授权分组和二级入口。插件子页在右侧页签中切换，页标题固定，正文独立滚动。「外观设置」可切换深浅色或降低透明度，偏好保存在当前浏览器。[独立主题与安装包](https://github.com/mwyou/apioai-wrt-ui/releases)
+- 系统名称和默认主机名为 `OECWRT`，硬件型号为 `OEC`。固件只预装 `apioai-wrt-ui`，使用独立主题仓库发布并校验过的 APK。淡粉色主题的登录壁纸随固件保存在 `/www/luci-static/apioai-wrt-ui/login-background.png`。电脑侧栏和手机顶部导航列出所有授权分组和二级入口。插件子页在右侧页签中切换，页标题固定，正文独立滚动。「主题设置」可切换深浅色或降低透明度，偏好保存在当前浏览器。[独立主题与安装包](https://github.com/mwyou/apioai-wrt-ui/releases)
 - 状态总览集中显示管理地址、工作模式、运行时间、CPU、固件、内存、存储分区、物理端口、上游网络、UPnP 映射和 DHCPv4／DHCPv6 租约。桌面上设备与存储、内存与端口、上游网络与 UPnP 分别同排等高。端口和上游接口在卡片内居中，超过宽度时左右滑动，UPnP 映射列表上下滚动。流量图可切换最近 1、6 或 24 小时，样本每分钟保存在内存里，重启后重新累计。
 - 系统启动后，前面板 RGB 灯以浅色主题的淡粉色为目标常亮。打开 **系统 → LED 配置 → OEC front RGB → 编辑**，可调整红、绿、蓝三路强度（0–255）。默认值为 255、137、143。灯珠和面罩会影响实际色调。
 
-固件预装 Samba、DiskMan、OpenClash（含 Mihomo）、EasyTier、UPnP、WOL Ultra、Cloudflared、ttyd、FileBrowser Go、Docker、Compose、DockerMan 和晶晨宝盒。[预装软件配置](config/oec/packages.txt)
+固件预装 Samba、DiskMan、OpenClash（含 Mihomo）、EasyTier、UPnP、WOL Ultra、Cloudflared、ttyd、FileBrowser Go、Docker、Compose 和 DockerMan。[预装软件配置](config/oec/packages.txt)
 
 ## eMMC 与系统升级
 
-原装 8 GB eMMC 全新刷机后，A、B 两个系统分区各约 2.5 GiB。第 4 分区使用剩余空间（本机约 1.7 GiB），供晶晨宝盒下载和展开固件。使用发布的 `.img.gz` 在线升级会写入备用系统槽。已有安装通过 A/B 更新时沿用原分区表，调整分区大小需要全新刷机。
+原装 8 GB eMMC 全新刷机后，A、B 两个系统分区各约 2.5 GiB。第 4 分区使用剩余空间（本机约 1.7 GiB），供本地 A/B 升级暂存和展开镜像。将已校验的本机发布镜像放在共享分区（原装 eMMC 通常挂载在 `/mnt/mmcblk0p4`），在终端运行 `openwrt-update-rockchip 镜像文件名.img.gz`，按提示写入备用系统槽。已有安装通过 A/B 更新时沿用原分区表，调整分区大小需要全新刷机。
 
-总览顶部的「存储寿命」显示 eMMC 的 A/B 已用寿命区间和备用块状态，以及硬盘明确报告的耐久度。点击「检测」可刷新。没有相应读数时，主题会隐藏整个区域。
+总览顶部的「存储寿命」用绿、黄、红渐变条显示 eMMC 的 A/B 已用寿命区间和支持 SMART 的硬盘耐久度。eMMC 的斜纹段是芯片报告的估算范围，备用块状态独立显示。点击「检测」可刷新。没有相应读数时，主题会隐藏整个区域。
 
 同一卡片每 3 秒刷新 NPU、GPU、VPU 解码和 VPU 编码的使用状态。视频使用率取该组最忙引擎的驱动读数，缺少百分比时可以通过硬件中断显示近期活动。
 

@@ -1,6 +1,23 @@
 --- a/usr/sbin/openwrt-update-rockchip
 +++ b/usr/sbin/openwrt-update-rockchip
-@@ -383,7 +383,7 @@
+@@ -367,10 +367,12 @@ nvme?n?p?)
+     ;;
+ esac
+
+-cd /mnt/${EMMC_NAME}${PARTITION_NAME}4/
+-mv -f /tmp/upload/* . 2>/dev/null && sync
+-
+-if [[ "${IMG_NAME}" == *.img ]]; then
++cd "/mnt/${EMMC_NAME}${PARTITION_NAME}4/" || error_msg "Could not open the upgrade staging partition."
++if [[ "${IMG_NAME}" == *.img.gz ]]; then
++    [[ -f "${IMG_NAME}" ]] || error_msg "The requested firmware file does not exist."
++    /usr/libexec/oec-unpack-image "${IMG_NAME}" || error_msg "Could not unpack the selected firmware."
++    IMG_NAME=${IMG_NAME%.gz}
++elif [[ "${IMG_NAME}" == *.img ]]; then
+     echo -e "Update using [ ${IMG_NAME} ] file. Please wait a moment ..."
+ elif [ $(ls *.img -l 2>/dev/null | grep "^-" | wc -l) -ge 1 ]; then
+     IMG_NAME=$(ls *.img | head -n 1)
+@@ -383,7 +385,7 @@ elif [ $(ls *.img.xz -l 2>/dev/null | grep "^-" | wc -l) -ge 1 ]; then
  elif [ $(ls *.img.gz -l 2>/dev/null | grep "^-" | wc -l) -ge 1 ]; then
      gz_file=$(ls *.img.gz | head -n 1)
      echo -e "Update using [ ${gz_file} ] file. Please wait a moment ..."
@@ -9,17 +26,25 @@
      IMG_NAME=$(ls *.img | head -n 1)
  elif [ $(ls *.7z -l 2>/dev/null | grep "^-" | wc -l) -ge 1 ]; then
      gz_file=$(ls *.7z | head -n 1)
-@@ -734,8 +734,6 @@
+@@ -398,7 +400,6 @@ elif [ $(ls *.zip -l 2>/dev/null | grep "^-" | wc -l) -ge 1 ]; then
+     IMG_NAME=$(ls *.img | head -n 1)
+ else
+     echo -e "Please upload or specify the update openwrt firmware file."
+-    echo -e "Upload method: system menu → Amlogic Service → Manually Upload Update"
+     echo -e "Specify method: Place the openwrt firmware file in [ /mnt/${EMMC_NAME}${PARTITION_NAME}4/ ]"
+     echo -e "The supported file suffixes are: *.img, *.img.xz, *.img.gz, *.7z, *.zip"
+     echo -e "After upload the openwrt firmware file, run again."
+@@ -734,8 +735,6 @@ sync
  echo "create the first etc snapshot -> .snapshots/etc-000"
  btrfs subvolume snapshot -r etc .snapshots/etc-000
- 
+
 -[ -d ${SHFS}/docker ] || mkdir -p ${SHFS}/docker
 -rm -rf opt/docker && ln -sf ${SHFS}/docker/ opt/docker
- 
+
  if [ -f /mnt/${NEW_ROOT_NAME}/etc/config/AdGuardHome ]; then
      [ -d ${SHFS}/AdGuardHome/data ] || mkdir -p ${SHFS}/AdGuardHome/data
-@@ -834,10 +832,6 @@
- 
+@@ -834,10 +833,6 @@ sync
+
  mv ./etc/rc.local ./etc/rc.local.orig
  cat >"./etc/rc.local" <<EOF
 -if ! ls /etc/rc.d/S??dockerd >/dev/null 2>&1;then

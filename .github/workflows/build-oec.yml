@@ -32,6 +32,8 @@ jobs:
           sparse-checkout: |
             /remake
             /make-openwrt/openwrt-files/common-files/
+            !/make-openwrt/openwrt-files/common-files/etc/config/amlogic
+            !/make-openwrt/openwrt-files/common-files/usr/sbin/openwrt-install-allwinner
             /make-openwrt/openwrt-files/platform-files/rockchip/
             /make-openwrt/openwrt-files/different-files/wxy-oect/
 
@@ -88,7 +90,6 @@ jobs:
           [[ $(wc -l < "$RUNNER_TEMP/oec-board") == 1 ]]
           install -m 0644 "$RUNNER_TEMP/oec-board" "$common/etc/model_database.conf"
           cp -a ../config/oec/files/. "$common/"
-          sed -i "s|https://github.com/ophub/amlogic-s9xxx-openwrt|https://github.com/$GITHUB_REPOSITORY|;s|_openwrt_main_|OEC_ImmortalWrt_|" "$common/etc/config/amlogic"
           sudo ./remake -b wxy-oect -s 384/2560 -r ophub/kernel -k "$OEC_KERNEL" -a false -n "$GITHUB_REPOSITORY_OWNER"
 
       - name: Verify final disk image and application inventory

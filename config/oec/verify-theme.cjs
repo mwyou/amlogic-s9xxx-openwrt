@@ -56,6 +56,15 @@ const base = 'http://127.0.0.1:8081/cgi-bin/luci/';
         await dashboard.getByText('下游 DHCP 已启用').waitFor();
         await dashboard.locator('.ag-hero .ag-resource-list meter').first().waitFor();
         const summary = dashboard.locator(':scope > .ag-hero');
+        assert.equal(await sidebar.getByRole('link', { name: '主题设置', exact: true }).count(), 1);
+        assert.equal(await sidebar.locator('a[href*="/amlogic"]').count(), 0);
+        const wear = await page.evaluate(async () => {
+            const health = await L.require('apioai.emmc');
+            const panel = health.render([{ a: '0x03', b: '0x0b', pre_eol: '0x01' }, { measure: 'remaining', percent: 12 }]);
+            return [...panel.querySelectorAll('.ag-wear')].map(row => [row.querySelector('strong').textContent,
+                row.querySelector('.ag-wear-track').style.getPropertyValue('--wear-end')]);
+        });
+        assert.deepEqual(wear, [['20–30%', '30%'], ['超过额定寿命', '100%'], ['88%', '88%']]);
         await summary.locator(':scope > .ag-resources > .ag-accelerators').waitFor({ state: 'attached' });
         const summaryBorders = async el => {
             const resources = el.querySelector(':scope > .ag-resources');
